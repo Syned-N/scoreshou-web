@@ -95,11 +95,15 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
     return (
       <div className="prow edit">
         <div className="pedit">
-          <input id={`n_${p.id}`} aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input id={`h_${p.id}`} aria-label="Handicap" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} />
-          <input id={`f_${p.id}`} aria-label="Flight" inputMode="numeric" value={flight} onChange={(e) => setFlight(e.target.value)} />
+          <label className="fld"><span className="lbl">Name</span>
+            <input id={`n_${p.id}`} value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="fld"><span className="lbl">Handicap</span>
+            <input id={`h_${p.id}`} inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} /></label>
+          <label className="fld"><span className="lbl">Flight</span>
+            <input id={`f_${p.id}`} inputMode="numeric" value={flight} onChange={(e) => setFlight(e.target.value)} /></label>
         </div>
-        <input id={`pn_${p.id}`} aria-label="PayNow" placeholder="PayNow mobile or UEN" value={paynow} onChange={(e) => setPaynow(e.target.value)} />
+        <label className="fld"><span className="lbl">PayNow mobile or UEN</span>
+          <input id={`pn_${p.id}`} placeholder="9123 4567" inputMode="tel" value={paynow} onChange={(e) => setPaynow(e.target.value)} /></label>
         <span className="small muted">Changing a handicap doesn't change strokes in matches already set up.{d.isOwner && p.user_id && p.user_id !== d.uid ? " Unlink phone lets this player claim their name again from a new phone." : ""}</span>
         <div className="row gap-s">
           <button className="primary small" onClick={save}>Save</button>

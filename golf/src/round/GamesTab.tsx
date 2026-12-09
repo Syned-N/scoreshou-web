@@ -239,6 +239,9 @@ async function insertGames(d: RoundData, rows: { type: Kind; config: object }[])
 }
 
 const num = (v: string) => (v.trim() === "" || isNaN(Number(v)) ? 0 : Number(v));
+/** Keep only a whole number (optionally negative), at most 2 digits. */
+const cleanInt = (v: string, neg = true) => { const m = v.replace(neg ? /[^\d-]/g : /\D/g, "").replace(/(?!^)-/g, ""); return m.startsWith("-") ? "-" + m.slice(1, 3) : m.slice(0, 2); };
+const strokesOk = (v: string | undefined) => v == null || v.trim() === "" || (/^-?\d{1,2}$/.test(v) && Number(v) >= -10 && Number(v) <= 54);
 
 function MatchForm({ d, done }: { d: RoundData; done: () => void }) {
   const [a, setA] = useState(d.meId || "");
@@ -306,12 +309,12 @@ function MatchForm({ d, done }: { d: RoundData; done: () => void }) {
           </div>
           {split ? (
             <div className="row gap">
-              <label className="small">Front <input id="m_f" className="w70" inputMode="numeric" value={front} onChange={(e) => setFront(e.target.value)} /></label>
-              <label className="small">Back <input id="m_bk" className="w70" inputMode="numeric" value={back} onChange={(e) => setBack(e.target.value)} /></label>
+              <label className="small">Front <input id="m_f" className="w70" inputMode="numeric" value={front} onChange={(e) => setFront(cleanInt(e.target.value, false))} /></label>
+              <label className="small">Back <input id="m_bk" className="w70" inputMode="numeric" value={back} onChange={(e) => setBack(cleanInt(e.target.value, false))} /></label>
             </div>
           ) : (
             <>
-              <label className="small">Strokes over 18 <input id="m_n" className="w70" inputMode="numeric" value={strokes ?? String(auto)} onChange={(e) => setStrokes(e.target.value)} /></label>
+              <label className="small">Strokes over 18 <input id="m_n" className="w70" inputMode="numeric" value={strokes ?? String(auto)} onChange={(e) => setStrokes(cleanInt(e.target.value, false))} /></label>
               <span className="small muted">{nf} on the front, {nb} on the back. Pre-filled from the declared handicap gap; change it to what you agreed.</span>
             </>
           )}
@@ -377,7 +380,8 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
   const low = Math.min(...chosen.map((p) => p.handicap));
   const base: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry };
   const fromHcp = (pid: string) => skinsPlayerStrokes(base, d.lite.find((p) => p.id === pid)!, low);
-  const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" ? num(custom[pid]) : fromHcp(pid));
+  const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" && custom[pid] !== "-" ? num(custom[pid]) : fromHcp(pid));
+  const bad = (pid: string) => own && !strokesOk(custom[pid]);
 
   function useOwn() {
     setOwn(true);
@@ -407,12 +411,12 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
               const n = strokesOf(p.id);
               const [f, b] = splitByNine(n, d.course!.si);
               return (
-                <div key={p.id} className="tr">
+                <div key={p.id} className="tr frow">
                   <span className="ellipsis">{p.name} <span className="small muted">hcp {p.handicap}</span></span>
                   {own ? (
-                    <label className="small row gap-s">strokes <input id={`sc_${p.id}`} className="w70" inputMode="numeric" value={custom[p.id] ?? ""} onChange={(e) => setCustom({ ...custom, [p.id]: e.target.value })} /></label>
+                    <input id={`sc_${p.id}`} aria-label={`${p.name} strokes`} className={`w70 ${bad(p.id) ? "invalid" : ""}`} inputMode="numeric" value={custom[p.id] ?? ""} onChange={(e) => setCustom({ ...custom, [p.id]: cleanInt(e.target.value) })} />
                   ) : <span className="num">{n} shot{n === 1 ? "" : "s"}</span>}
-                  <span className="small muted num">{n > 0 ? `${f} front · ${b} back` : "–"}</span>
+                  <span className="small muted split">{bad(p.id) ? "−10 to 54" : n > 0 ? `${f} front · ${b} back` : "no shots"}</span>
                 </div>
               );
             })}
@@ -421,7 +425,7 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
         </>
       )}
       <label className="check"><input id="s_carry" type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} /> Ties carry over to the next hole</label>
-      <button className="primary" disabled={sel.length < 2} onClick={save}>Add skins</button>
+      <button className="primary" disabled={sel.length < 2 || (net && chosen.some((p) => bad(p.id)))} onClick={save}>Add skins</button>
     </>
   );
 }
@@ -436,7 +440,8 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
   const [sf, setSf] = useState("10"), [sb, setSb] = useState("10"), [so, setSo] = useState("20");
   const tv = (pid: string, k: "front" | "back") => t[pid]?.[k] ?? guess(pid, k === "front" ? 0 : 1);
   const setTv = (pid: string, k: "front" | "back", v: string) => setT({ ...t, [pid]: { front: tv(pid, "front"), back: tv(pid, "back"), [k]: v } });
-  const ready = a && b && a !== b;
+  const tOk = (pid: string) => (["front", "back"] as const).every((k) => { const v = Number(tv(pid, k)); return v >= 27 && v <= 99; });
+  const ready = a && b && a !== b && tOk(a) && tOk(b);
   async function save() {
     const cfg: TargetConfig = {
       a, b,
@@ -457,10 +462,10 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
       {ready && (
         <div className="tbl">
           {[a, b].map((pid) => (
-            <div key={pid} className="tr">
+            <div key={pid} className="tr frow">
               <span className="ellipsis">{d.nameOf(pid)}</span>
-              <label className="small row gap-s">Front <input id={`tf_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "front")} onChange={(e) => setTv(pid, "front", e.target.value)} /></label>
-              <label className="small row gap-s">Back <input id={`tb_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "back")} onChange={(e) => setTv(pid, "back", e.target.value)} /></label>
+              <label className="small row gap-s">Front <input id={`tf_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "front")} onChange={(e) => setTv(pid, "front", cleanInt(e.target.value, false))} /></label>
+              <label className="small row gap-s">Back <input id={`tb_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "back")} onChange={(e) => setTv(pid, "back", cleanInt(e.target.value, false))} /></label>
             </div>
           ))}
         </div>
@@ -470,6 +475,7 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
         <label className="small">Back $ <input id="t_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
         <label className="small">Overall $ <input id="t_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
       </div>
+      {a && b && a !== b && !(tOk(a) && tOk(b)) && <p className="err">Targets are gross scores for nine holes, between 27 and 99.</p>}
       <button className="primary" disabled={!ready} onClick={save}>Add target bet</button>
     </>
   );

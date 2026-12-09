@@ -184,6 +184,9 @@ table.grid { border-collapse: collapse; font-size: 13px; font-variant-numeric: t
 .tbl .tr { grid-template-columns: minmax(0, 1fr) repeat(3, 56px); }
 .tbl .tr:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr) auto; }
 .tr:first-child { border-top: 0; }
+.tbl .tr.frow { grid-template-columns: minmax(0, 1fr) auto auto; }
+.tbl .tr.frow input.w70 { width: 64px; text-align: center; font-size: 18px; }
+.tbl .tr.frow .split { min-width: 92px; text-align: right; white-space: nowrap; }
 .tr.th { font-size: 12px; color: var(--dim); }
 .tr.lead > :first-child { font-weight: 700; color: var(--pot); }
 .num { text-align: right; }
@@ -205,7 +208,7 @@ details summary { cursor: pointer; list-style-position: inside; }
 .suggest { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #ffd25714; border-radius: 14px; padding: 10px 12px; }
 .suggest b { color: var(--pot); font-family: var(--num); font-size: 20px; }
 
-.pedit { display: grid; grid-template-columns: minmax(0, 1fr) 70px 60px; gap: 6px; }
+.pedit { display: grid; grid-template-columns: minmax(0, 1fr) 92px 70px; gap: 8px; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 50; background: var(--ink); color: var(--bg); font-weight: 600; padding: 10px 18px; border-radius: 99px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 6px 20px #000a; }
 
@@ -216,3 +219,8 @@ details summary { cursor: pointer; list-style-position: inside; }
 .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #ffffff55; border-top-color: #fff; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .list-item { border: 0; width: 100%; justify-content: flex-start; text-align: left; min-height: 0; font-weight: 400; background: var(--s2); }
+input.invalid { border-color: var(--bad, #e5484d); }
+
+.fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fld > .lbl { margin: 0; }
+.fld > input { width: 100%; }
