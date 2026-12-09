@@ -25,3 +25,12 @@ npx wrangler dev    # app + API + local D1 on http://localhost:8787
 - Custom domain: golfshou.com
 
 The first deploy creates the `golfshou` D1 database automatically.
+
+## Scorecard scan
+
+New round → **Scan the scorecard** sends a shrunk photo to `POST /api/scan-card`, which asks Claude (Anthropic API) to read par, stroke index and tee ratings, then checks the result (`src/engine/scorecard.ts`). The organiser reviews it against their photo before creating the round, and the course is saved to the library with source `scan`.
+
+- Needs the Worker secret `ANTHROPIC_API_KEY` (Cloudflare dashboard → Workers → golfshou → Settings → Variables and Secrets → Add → type Secret). Without it the button says scan isn't switched on.
+- Optional variable `SCAN_MODEL` (default `claude-sonnet-5-5`).
+- Limit: 20 scans per account per 24 hours (table `scans`).
+- Local testing: put `ANTHROPIC_API_KEY=...` in `golf/.dev.vars` (git-ignored).

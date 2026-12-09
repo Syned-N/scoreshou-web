@@ -4,7 +4,8 @@ import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { BLANK, PRESETS, siValid } from "../lib/courses";
 import { TopBar } from "../App";
-import type { TeeInfo } from "../engine/scorecard";
+import type { ScannedCourse, TeeInfo } from "../engine/scorecard";
+import { shrinkPhoto } from "../lib/photo";
 
 interface Guest { name: string; handicap: number; flight: number }
 
@@ -36,6 +37,8 @@ export default function NewRound() {
   const [slope, setSlope] = useState("");
   const [guests, setGuests] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
 
   // Shared course library, most-played first.
   useEffect(() => {
@@ -61,6 +64,22 @@ export default function NewRound() {
     if (d.tees.length === 1) chooseTee(d.tees[0]);
   }
 
+  async function scan(file: File | undefined) {
+    if (!file) return;
+    setScanning(true);
+    try {
+      const p = await shrinkPhoto(file);
+      setPhoto((old) => { if (old) URL.revokeObjectURL(old); return p.url; });
+      const c = await api<ScannedCourse>("POST", "/scan-card", { image: p.data, media_type: p.media_type });
+      const known = (lib || []).find((l) => c.name && l.name.toLowerCase() === c.name.toLowerCase());
+      pickCourse(draftFrom({ name: c.name || query.trim(), par: c.par, si: c.si, holes: c.holes, tees: c.tees.length ? c.tees : known?.tees ?? [] }, "scan", null, c.warnings, c.confidence));
+    } catch (e) { toast(errMsg(e)); } finally { setScanning(false); }
+  }
+  function changeCourse() {
+    setCourse(null);
+    setPhoto((old) => { if (old) URL.revokeObjectURL(old); return null; });
+  }
+
   const list = useMemo(() => parseGuests(guests), [guests]);
   const ok = name.trim() && course && course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
 
@@ -72,7 +91,7 @@ export default function NewRound() {
     try {
       const r = await api<{ id: string }>("POST", "/rounds", {
         name: name.trim(), played_on: date, course_name: course.name.trim(), par: course.par, si: course.si,
-        tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees,
+        tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.source,
         my_flight: myFlight, guests: list, start_hole: start,
       });
       nav(`/r/${r.id}?tab=players`, { replace: true });
@@ -122,6 +141,11 @@ export default function NewRound() {
               ))}
               {lib && !choices.lib.length && !choices.presets.length && <p className="small muted">No course by that name yet. Type the card in.</p>}
             </div>
+            <label className={`btn primary block${scanning ? " disabled" : ""}`} aria-busy={scanning}>
+              {scanning ? "Reading the card…" : "Scan the scorecard"}
+              <input type="file" accept="image/*" hidden disabled={scanning} onChange={(e) => { scan(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            {scanning ? <p className="small muted">Takes about 10 seconds.</p> : <p className="small muted">Lay the card flat in good light so the par and index rows are sharp.</p>}
             <button className="ghost" onClick={() => pickCourse(draftFrom({ ...BLANK, name: query.trim() }, "manual", null))}>Type the card in</button>
           </div>
         ) : (
@@ -131,7 +155,7 @@ export default function NewRound() {
                 {course.source === "scan" && <span className={`pill ${course.warnings.length ? "gold" : "good"}`}>{course.warnings.length ? "Scanned · check" : "Scanned"}</span>}
                 {course.libraryId && <span className="pill good">From library</span>}
               </span>
-              <button className="ghost small" onClick={() => setCourse(null)}>Change course</button>
+              <button className="ghost small" onClick={changeCourse}>Change course</button>
             </div>
             <label className="lbl" htmlFor="cname">Course name</label>
             <input id="cname" value={course.name} onChange={(e) => setCourse({ ...course, name: e.target.value })} placeholder="e.g. Tanah Merah Garden" />
@@ -142,6 +166,12 @@ export default function NewRound() {
               </div>
             )}
             {course.source === "scan" && !course.warnings.length && <p className="small muted">Read cleanly. Glance over par and SI before you start.</p>}
+            {photo && (
+              <details open={course.warnings.length > 0}>
+                <summary className="small">Your photo</summary>
+                <img src={photo} alt="Scorecard photo" className="scan-photo" />
+              </details>
+            )}
             <div className="scroll-x">
               <table className="grid">
                 <thead><tr><th className="sticky">Hole</th>{course.par.map((_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>

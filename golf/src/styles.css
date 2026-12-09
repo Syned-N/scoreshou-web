@@ -284,3 +284,5 @@ table.vgrid { width: 100%; border-collapse: collapse; table-layout: fixed; font-
 .score-v2 .shotline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tbl .tr.vrow { grid-template-columns: 52px 1fr 1fr 64px; }
+.btn.disabled { opacity: .5; pointer-events: none; }
+.scan-photo { display: block; width: 100%; margin-top: 8px; border-radius: 12px; }

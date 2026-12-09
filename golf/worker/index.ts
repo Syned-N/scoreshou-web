@@ -12,7 +12,10 @@
  * Every change bumps rounds.rev so phones can poll cheaply for "anything new?".
  */
 
-export interface Env { DB: D1Database; ASSETS: Fetcher }
+import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } from "../src/engine/scorecard";
+
+/** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
+export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; SCAN_MODEL?: string }
 
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 const fail = (status: number, msg: string): never => { throw new HttpError(status, msg); };
@@ -68,6 +71,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS courses (
      id TEXT PRIMARY KEY, name TEXT NOT NULL, par TEXT NOT NULL, si TEXT NOT NULL, holes INTEGER NOT NULL DEFAULT 18,
      tees TEXT NOT NULL DEFAULT '[]', source TEXT NOT NULL DEFAULT 'manual', created_by TEXT, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS scans (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS scans_user ON scans (user_id, created_at)`,
 ];
 
 let schemaReady: Promise<unknown> | null = null;
@@ -230,7 +235,7 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
     const presetTees = Array.isArray(body.tees) ? body.tees.slice(0, 8) : [];
     const tees = [...presetTees.filter((t: { name?: string }) => t?.name && t.name.toLowerCase() !== (tee || "").toLowerCase()), ...(teeObj ? [teeObj] : [])];
     stmts.push(env.DB.prepare("INSERT INTO courses (id, name, par, si, holes, tees, source, created_by, created_at) VALUES (?,?,?,?,18,?,?,?,?)")
-      .bind(courseId, courseName, JSON.stringify(par), JSON.stringify(si), JSON.stringify(tees), "manual", me.id, now()));
+      .bind(courseId, courseName, JSON.stringify(par), JSON.stringify(si), JSON.stringify(tees), body.source === "scan" ? "scan" : "manual", me.id, now()));
   }
 
   const rid = uuid();
@@ -471,6 +476,51 @@ on("GET", "/api/courses", async ({ req, env, url }) => {
   return results.map((c) => ({ ...c, par: JSON.parse(c.par), si: JSON.parse(c.si), tees: JSON.parse(c.tees) }));
 });
 
+// --- scorecard scan: photo in, par / SI / tees out. The organiser checks the result before the round is created.
+const SCAN_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const SCANS_PER_DAY = 20; // per phone account; each scan costs an AI call
+const SCAN_PATH = "/api/scan-card";
+
+on("POST", SCAN_PATH, async ({ req, env, body }) => {
+  const me = await auth(req, env);
+  if (!env.ANTHROPIC_API_KEY) fail(503, "Scorecard scan isn't switched on yet. Type the card in for now.");
+  const type = String(body.media_type || ""), data = typeof body.image === "string" ? body.image : "";
+  if (!SCAN_TYPES.has(type) || data.length < 1000 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(400, "Send a photo of the scorecard");
+
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const used = await env.DB.prepare("SELECT count(*) AS n FROM scans WHERE user_id = ? AND created_at > ?").bind(me.id, since).first<{ n: number }>();
+  if ((used?.n ?? 0) >= SCANS_PER_DAY) fail(429, "That's a lot of scans today. Type the card in, or try again tomorrow.");
+  await env.DB.prepare("INSERT INTO scans (id, user_id, created_at) VALUES (?,?,?)").bind(uuid(), me.id, now()).run();
+
+  let res: Response;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: env.SCAN_MODEL || "claude-sonnet-5-5",
+        max_tokens: 2000,
+        tools: [SCORECARD_TOOL],
+        tool_choice: { type: "tool", name: SCORECARD_TOOL.name },
+        messages: [{ role: "user", content: [
+          { type: "image", source: { type: "base64", media_type: type, data } },
+          { type: "text", text: SCORECARD_PROMPT },
+        ] }],
+      }),
+    });
+  } catch (e) { console.error("scan fetch", e); return fail(500, "Couldn't reach the scorecard reader. Try again, or type the card in."); }
+  if (!res.ok) {
+    console.error("scan", res.status, (await res.text().catch(() => "")).slice(0, 500));
+    fail(500, "The scorecard reader is busy. Try again in a minute, or type the card in.");
+  }
+  const out = await res.json() as { content?: { type: string; name?: string; input?: RawCard }[] };
+  const raw = out.content?.find((c) => c.type === "tool_use" && c.name === SCORECARD_TOOL.name)?.input;
+  const read = Array.isArray(raw?.par) ? raw!.par!.filter((v) => v != null).length : 0;
+  if (!raw || read < (Number(raw.holes) === 9 ? 5 : 9))
+    fail(422, "Couldn't read a scorecard in that photo. Lay the card flat in good light with the par and index rows in frame.");
+  return normaliseScorecard(raw!);
+});
+
 /* ------------------------------------------------------------------ entry */
 
 export default {
@@ -486,7 +536,7 @@ export default {
         let body: any = {};
         if (req.method !== "GET" && req.method !== "DELETE") {
           const text = await req.text();
-          if (text.length > 200_000) fail(413, "Request too large");
+          if (text.length > (url.pathname === SCAN_PATH ? 6_000_000 : 200_000)) fail(413, "Request too large");
           try { body = text ? JSON.parse(text) : {}; } catch { fail(400, "Bad JSON"); }
         }
         return json(await h({ req, env, params: m.slice(1).map(decodeURIComponent), body, url }));
