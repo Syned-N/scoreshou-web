@@ -1,4 +1,4 @@
-/* TeeLedger · same family as ChipStack: a dark phone app, fairway-green "table", gold for money.
+/* GolfShou · same family as ChipStack: a dark phone app, fairway-green "table", gold for money.
    Rubik for UI, Barlow Condensed for every number. Green = go/confirm, coral = attention, gold = money and live state.
    Layout: app bar, pill tabs under it, one column of grouped cards; the score tray pins to the bottom. */
 :root {
@@ -13,10 +13,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--ui); overflow-x: clip; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.5 var(--ui); overflow-x: clip; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
 a { color: var(--pot); }
-h2 { font: 500 13px/1.2 var(--ui); letter-spacing: .02em; color: var(--dim); margin: 8px 4px 0; text-transform: none; }
+h2 { font: 600 15px/1.2 var(--ui); letter-spacing: .02em; color: var(--dim); margin: 8px 4px 0; text-transform: none; }
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 p { margin: 0; }
@@ -35,9 +35,9 @@ p { margin: 0; }
 .grow { flex: 1; } .min0 { min-width: 0; }
 .block { display: block; width: 100%; }
 .ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.small { font-size: 13px; } .muted { color: var(--dim); } .big { font-size: 17px; } .b { font-weight: 700; }
-.lbl { font-size: 13px; font-weight: 500; color: var(--dim); }
-.err { color: var(--neg); font-size: 13.5px; margin: 0; }
+.small { font-size: 15px; } .muted { color: var(--dim); } .big { font-size: 19px; } .b { font-weight: 700; }
+.lbl { font-size: 15px; font-weight: 500; color: var(--dim); }
+.err { color: var(--neg); font-size: 15px; margin: 0; }
 .fine { text-align: center; margin-top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .num, .amt, .sc, .holebig .n { font-family: var(--num); font-variant-numeric: tabular-nums; }
@@ -229,3 +229,56 @@ input.invalid { border-color: var(--bad, #e5484d); }
 .grid td .dots { position: absolute; top: 3px; right: 3px; font-size: 9px; letter-spacing: 1px; color: var(--pot); line-height: 1; }
 .grid tr.si th { font-weight: 500; color: var(--dim); font-size: 10.5px; }
 .shotline { display: block; color: var(--pot); }
+
+/* ---------------------------------------------------------------- score screen v2 */
+.hint { font-size: 15px; color: var(--dim); margin: 0 4px; }
+.hint.pad { padding: 10px 14px 14px; }
+.holehead { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; gap: 6px; border-radius: 22px; padding: 14px 10px; position: relative; overflow: hidden; }
+.holehead .hnav { width: 56px; height: 56px; min-height: 56px; border-radius: 50%; font-size: 30px; padding: 0; position: relative; z-index: 1; }
+.holehead .hmain { background: none; padding: 0; min-height: 0; display: grid; justify-items: center; gap: 2px; position: relative; z-index: 1; color: inherit; }
+.holehead .hlabel { font: 600 14px var(--ui); letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+.holehead .hnum { font: 700 76px/0.95 var(--num); }
+.holehead .hmeta { display: flex; gap: 8px; margin-top: 6px; }
+.holehead .hmeta span { font: 500 18px var(--num); letter-spacing: .03em; border-radius: 99px; padding: 2px 14px; }
+.holehead .hmeta b { font-weight: 700; font-size: 22px; }
+
+/* B: pin flag - dark card, fairway mowing stripes along the bottom */
+.hv-b { background: linear-gradient(180deg, var(--s1) 0 58%, transparent 58%), repeating-linear-gradient(90deg, #136b45 0 26px, #0f5c3b 26px 52px); box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px #0008; }
+.hv-b .hnav { background: var(--s3); color: var(--ink); }
+.hv-b .pin { position: absolute; width: 84px; height: 70px; left: calc(50% + 30px); top: 30px; }
+.hv-b .hmeta span { background: #000000a0; color: #fff; }
+
+/* entry rows */
+.entry { background: var(--s1); border-radius: 20px; padding: 4px 14px; display: flex; flex-direction: column; }
+.erow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.erow:first-child { border-top: 0; }
+.erow .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ename { display: block; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-v2 .shotline { display: block; font-size: 14px; color: var(--pot); }
+.score-v2 .stepper { gap: 8px; }
+.score-v2 .stepper button { width: 54px; height: 54px; min-height: 54px; font-size: 28px; }
+.score-v2 .sc { width: 62px; height: 54px; font-size: 34px; }
+.sc.par { background: var(--s3); }
+.sc.eagle { background: #8b5cf6; color: #fff; }
+.clearhole { align-self: flex-end; margin: 4px 0 10px; }
+
+/* vertical scorecard */
+.vcard { padding: 0; overflow: hidden; }
+.vhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; }
+.vhead b { font-size: 18px; }
+table.vgrid { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.vgrid th { font: 600 14px var(--ui); color: var(--dim); padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.vgrid th.pn { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vgrid th:nth-child(-n+3) { width: 13%; }
+.vgrid td { text-align: center; padding: 10px 2px; font: 600 20px var(--num); border-bottom: 1px solid var(--line); position: relative; }
+.vgrid td.hn { font-weight: 700; }
+.vgrid td.si { color: var(--dim); font-weight: 500; font-size: 17px; }
+.vgrid tr.cur td { background: #ffd2571c; }
+.vgrid tr.cur td.hn { color: var(--pot); }
+.vgrid td.u { color: var(--pot); }
+.vgrid td.o1 { color: #c9d1d8; }
+.vgrid td.o2 { color: var(--acc); }
+.vgrid tr.sub td { font-weight: 700; background: var(--s2); }
+.vgrid tr.sub.total td { border-bottom: 0; }
+.vgrid td .dots { position: absolute; top: 3px; right: 4px; font-size: 9px; letter-spacing: 1px; color: var(--pot); line-height: 1; }
+.score-v2 .shotline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

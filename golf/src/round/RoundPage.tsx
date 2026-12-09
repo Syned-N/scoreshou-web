@@ -63,7 +63,7 @@ export default function RoundPage() {
           ))}
         </nav>
       </TopBar>
-      <main className={`page ${tab === "score" && R.players.length ? "with-tray" : ""}`}>
+      <main className="page">
         {tab === "score" && <ScoreTab d={data} />}
         {tab === "games" && <GamesTab d={data} />}
         {tab === "settle" && <SettleTab d={data} />}
