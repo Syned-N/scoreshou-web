@@ -549,7 +549,7 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
         <span className="muted">v</span>
         <select id="t_b" className="grow" value={b} onChange={(e) => setB(e.target.value)} aria-label="Player two"><option value="">Player</option>{opts}</select>
       </div>
-      {ready && (
+      {a && b && a !== b && (
         <div className="tbl">
           {[a, b].map((pid) => (
             <div key={pid} className="tr frow">
