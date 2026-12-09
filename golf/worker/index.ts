@@ -99,7 +99,7 @@ function holes18(v: unknown, field: string, kind: "par" | "si"): number[] {
   if (kind === "si" && !isPerm18(a)) fail(400, "Stroke index must use each number 1 to 18 once");
   return a;
 }
-const GAME_TYPES = new Set(["match", "skins", "stableford", "stroke", "bonus", "target"]);
+const GAME_TYPES = new Set(["match", "skins", "stableford", "stroke", "bonus", "target", "vegas"]);
 
 /* ------------------------------------------------------------------ data access */
 

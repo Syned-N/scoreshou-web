@@ -108,7 +108,7 @@ function useShots(d: RoundData): ShotMap {
     const out: ShotMap = {};
     if (!d.course) return out;
     d.games.forEach((g) => {
-      const label = g.type === "match" ? `v ${d.nameOf(g.config.giver)}` : { skins: "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "", target: "", match: "" }[g.type];
+      const label = g.type === "match" ? `v ${d.nameOf(g.config.giver)}` : { skins: "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "", target: "", match: "", vegas: "Vegas" }[g.type];
       Object.entries(gameShots(g, d.lite, d.course!)).forEach(([pid, holes]) => {
         if (!holes.some((h) => h > 0)) return;
         (out[pid] ||= []).push({ label, holes });

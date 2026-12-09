@@ -282,3 +282,5 @@ table.vgrid { width: 100%; border-collapse: collapse; table-layout: fixed; font-
 .vgrid tr.sub.total td { border-bottom: 0; }
 .vgrid td .dots { position: absolute; top: 3px; right: 4px; font-size: 9px; letter-spacing: 1px; color: var(--pot); line-height: 1; }
 .score-v2 .shotline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tbl .tr.vrow { grid-template-columns: 52px 1fr 1fr 64px; }

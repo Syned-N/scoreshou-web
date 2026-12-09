@@ -204,3 +204,33 @@ describe("skins with strokes set by the group", () => {
     expect(skinsR({ ...base, custom: { A: 0, B: 0 } }, players, course, sc).holes[0].winner).toBe("A");
   });
 });
+
+import { vegasNumber, vegasResult, vegasFlows } from "./index";
+describe("vegas", () => {
+  const course = { par: Array(18).fill(4), si: [...Array(18)].map((_, i) => i + 1) };
+  const players = ["A", "B", "C", "D"].map((id) => ({ id, name: id, handicap: 0 }));
+  const cfg = { teamA: ["A", "B"] as [string, string], teamB: ["C", "D"] as [string, string], stake: 1, net: false, allowance: 100, basis: "low" as const, flip: true };
+  it("makes team numbers", () => {
+    expect(vegasNumber(5, 4, false)).toBe(45);
+    expect(vegasNumber(4, 10, false)).toBe(104);
+    expect(vegasNumber(4, 5, true)).toBe(54);
+  });
+  it("scores the difference, flips on a birdie, pays per player", () => {
+    const sc = {
+      A: [4, 3, 4, ...Array(15).fill(null)], B: [5, 6, 4, ...Array(15).fill(null)],
+      C: [5, 4, 3, ...Array(15).fill(null)], D: [6, 5, 3, ...Array(15).fill(null)],
+    };
+    const r = vegasResult(cfg, players, course, sc);
+    expect(r.holes[0]).toMatchObject({ a: 45, b: 56, points: 11 });                  // A/B win 11
+    expect(r.holes[1]).toMatchObject({ a: 36, b: 54, points: 18, flipped: "B" });   // A birdie flips C/D: 45 -> 54
+    expect(r.holes[2]).toMatchObject({ a: 44, b: 33, points: -11, flipped: "A" }); // C/D birdie flips A/B (44 stays 44)
+    expect(r.total).toBe(18);
+    const f = vegasFlows(cfg, players, course, sc, "V");
+    const net = (id: string) => f.reduce((v, x) => v + (x.to === id ? x.amount : 0) - (x.from === id ? x.amount : 0), 0);
+    expect([net("A"), net("B"), net("C"), net("D")]).toEqual([18, 18, -18, -18]);
+  });
+  it("both teams birdie: no flip", () => {
+    const sc = { A: [3, ...Array(17).fill(null)], B: [5, ...Array(17).fill(null)], C: [3, ...Array(17).fill(null)], D: [6, ...Array(17).fill(null)] };
+    expect(vegasResult(cfg, players, course, sc).holes[0]).toMatchObject({ a: 35, b: 36, flipped: null, points: 1 });
+  });
+});

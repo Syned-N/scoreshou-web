@@ -381,6 +381,66 @@ export function targetFlows(cfg: TargetConfig, scores: Scores, label: string): F
     .map((s) => ({ from: s.leader === cfg.a ? cfg.b : cfg.a, to: s.leader!, amount: s.stake, decided: s.done, label: `${label} · ${s.label}` }));
 }
 
+/* ------------------------------------------------------------ Vegas (two v two) */
+
+export interface VegasConfig {
+  teamA: [string, string];
+  teamB: [string, string];
+  stake: number;          // $ per point; each player on the losing side pays one player on the winning side
+  net: boolean;
+  allowance: number;
+  basis: "full" | "low";
+  flip: boolean;          // a birdie flips the other team's number (high score first)
+  custom?: Record<string, number> | null;
+}
+
+export interface VegasHole { hole: number; a: number | null; b: number | null; points: number; flipped: "A" | "B" | null; done: boolean }
+
+/** The team number: low score first (4 and 5 = 45); a 10 or more goes first (4 and 10 = 104); flipped = high first. */
+export function vegasNumber(x: number, y: number, flipped: boolean): number {
+  const lo = Math.min(x, y), hi = Math.max(x, y);
+  return Number(flipped || hi >= 10 ? `${hi}${lo}` : `${lo}${hi}`);
+}
+
+export function vegasStrokes(cfg: VegasConfig, players: PlayerLite[], si: number[]): Record<string, number[]> {
+  const ids = [...cfg.teamA, ...cfg.teamB];
+  const ps = ids.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
+  const low = Math.min(...ps.map((p) => p.handicap));
+  const asSkins: SkinsConfig = { players: ids, stake: 0, net: cfg.net, allowance: cfg.allowance, basis: cfg.basis, carryover: false, custom: cfg.custom };
+  return Object.fromEntries(ps.map((p) => [p.id, cfg.net ? allocate(skinsPlayerStrokes(asSkins, p, low), si) : Array(HOLES).fill(0)]));
+}
+
+/** points > 0: team A won that many points on the hole. */
+export function vegasResult(cfg: VegasConfig, players: PlayerLite[], course: Course, scores: Scores) {
+  const st = vegasStrokes(cfg, players, course.si);
+  const holes: VegasHole[] = [];
+  let total = 0, played = 0;
+  for (let i = 0; i < HOLES; i++) {
+    const net = (id: string) => { const g = gross(scores, id, i); return g == null || !st[id] ? null : g - st[id][i]; };
+    const [a1, a2, b1, b2] = [...cfg.teamA, ...cfg.teamB].map(net);
+    if (a1 == null || a2 == null || b1 == null || b2 == null) { holes.push({ hole: i + 1, a: null, b: null, points: 0, flipped: null, done: false }); continue; }
+    const par = course.par[i];
+    const birdieA = Math.min(a1, a2) < par, birdieB = Math.min(b1, b2) < par;
+    const flipA = cfg.flip && birdieB && !birdieA, flipB = cfg.flip && birdieA && !birdieB;
+    const a = vegasNumber(a1, a2, flipA), b = vegasNumber(b1, b2, flipB);
+    const points = b - a;
+    total += points; played++;
+    holes.push({ hole: i + 1, a, b, points, flipped: flipA ? "A" : flipB ? "B" : null, done: true });
+  }
+  return { holes, total, played, strokes: st };
+}
+
+export function vegasFlows(cfg: VegasConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
+  const flows: Flow[] = [];
+  if (!cfg.stake) return flows;
+  vegasResult(cfg, players, course, scores).holes.forEach((h) => {
+    if (!h.done || !h.points) return;
+    const [win, lose] = h.points > 0 ? [cfg.teamA, cfg.teamB] : [cfg.teamB, cfg.teamA];
+    [0, 1].forEach((k) => flows.push({ from: lose[k], to: win[k], amount: Math.abs(h.points) * cfg.stake, decided: true, label: `${label} · hole ${h.hole}` }));
+  });
+  return flows;
+}
+
 /* ------------------------------------------------------------ settlement */
 
 export function netBalances(flows: Flow[], ids: string[], decidedOnly: boolean): Record<string, number> {
@@ -422,7 +482,8 @@ export type GameRow =
   | { id: string; type: "stableford"; config: PotConfig }
   | { id: string; type: "stroke"; config: PotConfig }
   | { id: string; type: "bonus"; config: BonusConfig }
-  | { id: string; type: "target"; config: TargetConfig };
+  | { id: string; type: "target"; config: TargetConfig }
+  | { id: string; type: "vegas"; config: VegasConfig };
 
 export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
   switch (g.type) {
@@ -432,6 +493,7 @@ export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
     case "stroke": return `Net medal (${g.config.players.length})`;
     case "bonus": return `Birdies (${g.config.players.length})`;
     case "target": return `${nameOf(g.config.a)} v ${nameOf(g.config.b)} targets`;
+    case "vegas": return `Vegas ${nameOf(g.config.teamA[0])} & ${nameOf(g.config.teamA[1])} v ${nameOf(g.config.teamB[0])} & ${nameOf(g.config.teamB[1])}`;
   }
 }
 
@@ -444,6 +506,7 @@ export function gameFlows(g: GameRow, players: PlayerLite[], course: Course, sco
     case "stroke": return potFlows("stroke", g.config, players, course, scores, label);
     case "bonus": return bonusFlows(g.config, course, scores, label);
     case "target": return targetFlows(g.config, scores, label);
+    case "vegas": return vegasFlows(g.config, players, course, scores, label);
   }
 }
 
@@ -452,6 +515,7 @@ export function gameShots(g: GameRow, players: PlayerLite[], course: Course): Re
   switch (g.type) {
     case "match": return { [g.config.receiver]: matchStrokes(g.config, course.si) };
     case "skins": return g.config.net ? skinsStrokes(g.config, players, course.si) : {};
+    case "vegas": return g.config.net ? vegasStrokes(g.config, players, course.si) : {};
     case "stableford":
     case "stroke": {
       const cfg = g.config;
@@ -467,5 +531,6 @@ export function gameShots(g: GameRow, players: PlayerLite[], course: Course): Re
 export function gamePlayers(g: GameRow): string[] {
   if (g.type === "match") return [g.config.giver, g.config.receiver];
   if (g.type === "target") return [g.config.a, g.config.b];
+  if (g.type === "vegas") return [...g.config.teamA, ...g.config.teamB];
   return g.config.players;
 }
