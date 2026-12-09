@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import { gross } from "../engine";
+import { gross, gameShots } from "../engine";
 import Avatar from "../lib/Avatar";
 
 const store = {
@@ -17,6 +17,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   useEffect(() => { store.set(`tl_fl_${round!.id}`, String(flight)); }, [flight, round]);
   useEffect(() => { store.set(`tl_h_${round!.id}`, String(hole)); }, [hole, round]);
   const fl = flights.includes(flight) ? flight : flights[0] ?? 1;
+  const shots = useShots(d);
 
   if (!players.length) return <div className="card muted">No players yet. Add them in Players.</div>;
 
@@ -76,12 +77,13 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       ) : <p className="small muted">This round is finished. The organiser can reopen it from Settle.</p>}
 
       <h2>Card</h2>
-      <Card d={d} hole={hole} onPick={setHole} />
+      <Card d={d} hole={hole} onPick={setHole} shots={shots} />
+      <p className="small muted">SI is the stroke index: 1 is the hardest hole. A dot means that player gets a shot on that hole in at least one game; the score panel shows which games.</p>
 
       <div className="tray" role="region" aria-label="Enter scores">
         <div className="hd">
           <button className="navbtn" aria-label="Previous hole" disabled={hole === 1} onClick={() => setHole(hole - 1)}>‹</button>
-          <b>Hole {hole} <span>· Par {par}</span></b>
+          <b>Hole {hole} <span>· Par {par} · SI {round!.si[i]}</span></b>
           <button className="navbtn" aria-label="Next hole" disabled={hole === 18} onClick={() => setHole(hole + 1)}>›</button>
         </div>
         {group.map((p) => {
@@ -91,6 +93,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
               <Avatar name={p.name} />
               <div className="grow min0">
                 <b className="ellipsis">{p.name}{p.id === meId && <span className="you">you</span>}</b>
+                {shotLine(shots[p.id], i) && <span className="small shotline">{shotLine(shots[p.id], i)}</span>}
               </div>
               <div className="stepper">
                 <button aria-label={`${p.name} one fewer`} disabled={!live} onClick={() => setScore(p.id, hole, v == null ? par : Math.max(1, v - 1))}>−</button>
@@ -105,7 +108,35 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   );
 }
 
-function Card({ d, hole, onPick }: { d: RoundData; hole: number; onPick: (h: number) => void }) {
+type ShotMap = Record<string, { label: string; holes: number[] }[]>;
+
+/** For each player, the shots they get per hole in each game they're in. */
+function useShots(d: RoundData): ShotMap {
+  return useMemo(() => {
+    const out: ShotMap = {};
+    if (!d.course) return out;
+    d.games.forEach((g) => {
+      const label = g.type === "match" ? `v ${d.nameOf(g.config.giver)}` : { skins: "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "", target: "", match: "" }[g.type];
+      Object.entries(gameShots(g, d.lite, d.course!)).forEach(([pid, holes]) => {
+        if (!holes.some((h) => h > 0)) return;
+        (out[pid] ||= []).push({ label, holes });
+      });
+    });
+    return out;
+  }, [d.games, d.lite, d.course, d.nameOf]);
+}
+
+const maxShots = (list: ShotMap[string] | undefined, i: number) => Math.max(0, ...(list || []).map((x) => x.holes[i]));
+
+/** "Shot here: Skins, v Marcus" or "2 shots: v Marcus". */
+function shotLine(list: ShotMap[string] | undefined, i: number): string {
+  const here = (list || []).filter((x) => x.holes[i] > 0);
+  if (!here.length) return "";
+  const parts = here.map((x) => (x.holes[i] > 1 ? `${x.label} ×${x.holes[i]}` : x.label));
+  return `● Shot: ${parts.join(" · ")}`;
+}
+
+function Card({ d, hole, onPick, shots }: { d: RoundData; hole: number; onPick: (h: number) => void; shots: ShotMap }) {
   const { round, players, scores } = d;
   const par = round!.par;
   const tot = (pid: string, a: number, b: number) => {
@@ -121,6 +152,7 @@ function Card({ d, hole, onPick }: { d: RoundData; hole: number; onPick: (h: num
         <thead>
           <tr><th className="sticky">Hole</th>{cols.map((i) => <th key={i} className={i === hole - 1 ? "cur" : ""}><button className="linkish" onClick={() => onPick(i + 1)}>{i + 1}</button></th>).flatMap((el, i) => i === 8 ? [el, <th key="out">Out</th>] : [el])}<th>In</th><th>Tot</th></tr>
           <tr className="muted"><th className="sticky">Par</th>{cols.map((i) => <th key={i}>{par[i]}</th>).flatMap((el, i) => i === 8 ? [el, <th key="o">{par.slice(0, 9).reduce((a, b) => a + b, 0)}</th>] : [el])}<th>{par.slice(9).reduce((a, b) => a + b, 0)}</th><th>{par.reduce((a, b) => a + b, 0)}</th></tr>
+          <tr className="muted si"><th className="sticky">SI</th>{cols.map((i) => <th key={i}>{round!.si[i]}</th>).flatMap((el, i) => i === 8 ? [el, <th key="o" />] : [el])}<th /><th /></tr>
         </thead>
         <tbody>
           {sorted.map((p) => (
@@ -129,7 +161,12 @@ function Card({ d, hole, onPick }: { d: RoundData; hole: number; onPick: (h: num
               {cols.map((i) => {
                 const v = gross(scores, p.id, i);
                 const rel = v == null ? 0 : v - par[i];
-                return <td key={i} className={`${i === hole - 1 ? "cur" : ""} ${v != null && rel < 0 ? "u" : v != null && rel > 1 ? "o2" : ""}`}>{v ?? ""}</td>;
+                const n = maxShots(shots[p.id], i);
+                return (
+                  <td key={i} className={`${i === hole - 1 ? "cur" : ""} ${v != null && rel < 0 ? "u" : v != null && rel > 1 ? "o2" : ""} ${n ? "has-shot" : ""}`}>
+                    {v ?? ""}{n > 0 && <span className="dots" aria-label={`${n} shot${n > 1 ? "s" : ""}`}>{"●".repeat(Math.min(n, 3))}</span>}
+                  </td>
+                );
               }).flatMap((el, i) => i === 8 ? [el, <td key="out" className="tot">{tot(p.id, 0, 9)}</td>] : [el])}
               <td className="tot">{tot(p.id, 9, 18)}</td><td className="tot">{tot(p.id, 0, 18)}</td>
             </tr>

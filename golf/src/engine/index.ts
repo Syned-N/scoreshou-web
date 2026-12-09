@@ -434,6 +434,22 @@ export function gameFlows(g: GameRow, players: PlayerLite[], course: Course, sco
   }
 }
 
+/** Shots each player receives on each hole in one game (players with none are left out). */
+export function gameShots(g: GameRow, players: PlayerLite[], course: Course): Record<string, number[]> {
+  switch (g.type) {
+    case "match": return { [g.config.receiver]: matchStrokes(g.config, course.si) };
+    case "skins": return g.config.net ? skinsStrokes(g.config, players, course.si) : {};
+    case "stableford":
+    case "stroke": {
+      const cfg = g.config;
+      const ps = cfg.players.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
+      const low = Math.min(...ps.map((p) => p.handicap));
+      return Object.fromEntries(ps.map((p) => [p.id, allocate(playingStrokes(p.handicap, cfg.allowance, cfg.basis, low), course.si)]));
+    }
+    default: return {};
+  }
+}
+
 /** Every player a game involves. */
 export function gamePlayers(g: GameRow): string[] {
   if (g.type === "match") return [g.config.giver, g.config.receiver];

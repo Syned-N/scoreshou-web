@@ -224,3 +224,8 @@ input.invalid { border-color: var(--bad, #e5484d); }
 .fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fld > .lbl { margin: 0; }
 .fld > input { width: 100%; }
+
+.grid td.has-shot { position: relative; min-width: 30px; }
+.grid td .dots { position: absolute; top: 3px; right: 3px; font-size: 9px; letter-spacing: 1px; color: var(--pot); line-height: 1; }
+.grid tr.si th { font-weight: 500; color: var(--dim); font-size: 10.5px; }
+.shotline { display: block; color: var(--pot); }
