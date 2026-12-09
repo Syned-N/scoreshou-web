@@ -72,7 +72,10 @@ const SCHEMA = [
 
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(db: D1Database) {
-  if (!schemaReady) schemaReady = db.batch(SCHEMA.map((s) => db.prepare(s))).catch((e) => { schemaReady = null; throw e; });
+  if (!schemaReady) schemaReady = db.batch(SCHEMA.map((s) => db.prepare(s)))
+    // Columns added after launch. "duplicate column" means it's already there.
+    .then(() => db.prepare("ALTER TABLE rounds ADD COLUMN start_hole INTEGER NOT NULL DEFAULT 1").run().catch(() => null))
+    .catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -236,6 +239,7 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
     `INSERT INTO rounds (id, name, played_on, course_name, par, si, status, invite_code, created_by, created_at, tee_name, course_rating, slope, course_id)
      VALUES (?,?,?,?,?,?,'live',?,?,?,?,?,?,?)`)
     .bind(rid, name, playedOn, courseName, JSON.stringify(par), JSON.stringify(si), code, me.id, now(), tee, rating, slope, courseId));
+  if (body.start_hole === 10) stmts.push(env.DB.prepare("UPDATE rounds SET start_hole = 10 WHERE id = ?").bind(rid));
   stmts.push(guestRow(env, rid, { name: me.display_name, handicap: me.handicap ?? 0, flight: body.my_flight }, me.id, me.paynow));
   guests.forEach((g) => stmts.push(guestRow(env, rid, g)));
   await env.DB.batch(stmts);
@@ -247,6 +251,16 @@ on("GET", "/api/rounds/:id", async ({ req, env, params, url }) => {
   const r = await roundFor(env, params[0], me);
   if (url.searchParams.get("rev") === String(r.rev)) return { rev: r.rev, same: true };
   return roundState(env, r.id);
+});
+
+// Organiser changes round settings (for now: which tee the group starts on).
+on("PATCH", "/api/rounds/:id", async ({ req, env, params, body }) => {
+  const me = await auth(req, env);
+  const r = await roundFor(env, params[0], me);
+  needOwner(r, "change the round");
+  if (body.start_hole !== 1 && body.start_hole !== 10) fail(400, "Start on hole 1 or 10");
+  await env.DB.batch([env.DB.prepare("UPDATE rounds SET start_hole = ? WHERE id = ?").bind(body.start_hole, r.id), bump(env, r.id)]);
+  return { ok: true };
 });
 
 on("DELETE", "/api/rounds/:id", async ({ req, env, params }) => {

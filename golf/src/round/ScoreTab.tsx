@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import { gross, gameShots } from "../engine";
+import { gross, gameShots, playOrder } from "../engine";
 import Avatar from "../lib/Avatar";
 
 const store = {
@@ -13,9 +13,10 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   const flights = useMemo(() => [...new Set(players.map((p) => p.flight))].sort((a, b) => a - b), [players]);
   const myFlight = players.find((p) => p.id === meId)?.flight;
   const [flight, setFlight] = useState<number>(() => Number(store.get(`tl_fl_${round!.id}`)) || myFlight || 1);
-  const [hole, setHole] = useState<number>(() => Math.min(18, Math.max(1, Number(store.get(`tl_h_${round!.id}`)) || 1)));
+  const startHole = round!.start_hole === 10 ? 10 : 1;
+  const [hole, setHole] = useState<number>(() => Math.min(18, Math.max(1, Number(store.get(`gs_h_${round!.id}`)) || startHole)));
   useEffect(() => { store.set(`tl_fl_${round!.id}`, String(flight)); }, [flight, round]);
-  useEffect(() => { store.set(`tl_h_${round!.id}`, String(hole)); }, [hole, round]);
+  useEffect(() => { store.set(`gs_h_${round!.id}`, String(hole)); }, [hole, round]);
   const fl = flights.includes(flight) ? flight : flights[0] ?? 1;
   const shots = useShots(d);
 
@@ -26,8 +27,9 @@ export default function ScoreTab({ d }: { d: RoundData }) {
 
   // Jump to the first hole this flight hasn't finished.
   const nextOpen = () => {
-    for (let h = 0; h < 18; h++) if (group.some((p) => gross(scores, p.id, h) == null)) return h + 1;
-    return 18;
+    const order = playOrder(d.course!);
+    for (const h of order) if (group.some((p) => gross(scores, p.id, h) == null)) return h + 1;
+    return order[17] + 1;
   };
 
   const toPar = (pid: string) => {
@@ -82,9 +84,9 @@ export default function ScoreTab({ d }: { d: RoundData }) {
 
       <div className="tray" role="region" aria-label="Enter scores">
         <div className="hd">
-          <button className="navbtn" aria-label="Previous hole" disabled={hole === 1} onClick={() => setHole(hole - 1)}>‹</button>
+          <button className="navbtn" aria-label="Previous hole" onClick={() => setHole(hole === 1 ? 18 : hole - 1)}>‹</button>
           <b>Hole {hole} <span>· Par {par} · SI {round!.si[i]}</span></b>
-          <button className="navbtn" aria-label="Next hole" disabled={hole === 18} onClick={() => setHole(hole + 1)}>›</button>
+          <button className="navbtn" aria-label="Next hole" onClick={() => setHole(hole === 18 ? 1 : hole + 1)}>›</button>
         </div>
         {group.map((p) => {
           const v = gross(scores, p.id, i);

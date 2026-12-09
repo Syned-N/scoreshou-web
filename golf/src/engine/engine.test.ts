@@ -45,8 +45,9 @@ describe("match play", () => {
   it("A wins every hole: closes out 5&4 front and 10&8 overall", () => {
     const scores: Scores = { A: fill(4), B: fill(5) };
     const segs = matchSegments(cfg, course, scores);
-    expect(segs[0]).toMatchObject({ diff: 9, done: true });
-    expect(segmentText(segs[0], "A", "B")).toBe("A 9 up");
+    expect(segs[0]).toMatchObject({ diff: 5, done: true, closed: true });   // over after 5 holes
+    expect(segmentText(segs[0], "A", "B")).toBe("A 5&4");
+    expect(segmentText(segs[2], "A", "B")).toBe("A 10&8");
     const partial: Scores = { A: fill(4, 10), B: fill(5, 10) };
     const s2 = matchSegments(cfg, course, partial);
     expect(segmentText(s2[2], "A", "B")).toBe("A 10&8");

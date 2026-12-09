@@ -98,7 +98,7 @@ export function useRound(id: string, onError: (m: string) => void) {
     }, 400));
   }, [id, onError, load]);
 
-  const course: Course | null = useMemo(() => (s.round ? { par: s.round.par, si: s.round.si } : null), [s.round]);
+  const course: Course | null = useMemo(() => (s.round ? { par: s.round.par, si: s.round.si, start: s.round.start_hole === 10 ? 10 : 1 } : null), [s.round]);
   const lite: PlayerLite[] = useMemo(() => s.players.map((p) => ({ id: p.id, name: p.name, handicap: p.handicap })), [s.players]);
   const reload = useCallback(() => load(true), [load]);
 

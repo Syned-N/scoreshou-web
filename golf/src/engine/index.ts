@@ -2,7 +2,13 @@
 // Every game reads the same gross scores; strokes are applied per game.
 
 export type Scores = Record<string, (number | null)[]>; // playerId -> 18 gross scores (null = not entered)
-export interface Course { par: number[]; si: number[] }
+export interface Course { par: number[]; si: number[]; start?: 1 | 10 }
+
+/** Hole indexes (0-17) in the order they're played: 1..18, or 10..18 then 1..9 for a back-nine start. */
+export function playOrder(c: Course): number[] {
+  const all = [...Array(18).keys()];
+  return c.start === 10 ? [...all.slice(9), ...all.slice(0, 9)] : all;
+}
 export interface PlayerLite { id: string; name: string; handicap: number }
 
 /** A money movement implied by a game result. `decided` = cannot change any more. */
@@ -99,15 +105,20 @@ export function matchHoles(cfg: MatchConfig, course: Course, scores: Scores): Ho
 
 export function matchSegments(cfg: MatchConfig, course: Course, scores: Scores): Segment[] {
   const holes = matchHoles(cfg, course, scores);
+  const order = playOrder(course);
   const seg = (key: Segment["key"], label: string, from: number, to: number, stake: number): Segment => {
     let diff = 0, played = 0;
-    for (let i = from; i < to; i++) {
+    const len = to - from;
+    // Holes in playing order; once a side is up by more than the holes left, the match is over and later holes don't count.
+    for (const i of order) {
+      if (i < from || i >= to) continue;
       const o = holes[i];
       if (!o) continue;
       played++;
       if (o === "W") diff++; else if (o === "L") diff--;
+      if (Math.abs(diff) > len - played) break;
     }
-    const remaining = to - from - played;
+    const remaining = len - played;
     const closed = Math.abs(diff) > remaining;
     return { key, label, diff, played, remaining, closed, done: closed || remaining === 0, stake: stake || 0 };
   };
@@ -174,10 +185,11 @@ export function skinsPlayerStrokes(cfg: SkinsConfig, p: PlayerLite, low: number)
 export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores) {
   const strokes = skinsStrokes(cfg, players, course.si);
   const ids = cfg.players.filter((id) => strokes[id]);
-  const holes: SkinHole[] = [];
+  const seq: SkinHole[] = []; // in playing order
   const won: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
   let carry = 0, blocked = false;
-  for (let i = 0; i < HOLES; i++) {
+  const holes = { push: (h: SkinHole) => seq.push(h) };
+  for (const i of playOrder(course)) {
     const nets = ids.map((id) => { const g = gross(scores, id, i); return g == null ? null : g - strokes[id][i]; });
     if (blocked || ids.length < 2 || nets.some((n) => n == null)) {
       blocked = true;
@@ -197,7 +209,8 @@ export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Cou
       holes.push({ hole: i + 1, status: "dead", winner: null, value: 1 });
     }
   }
-  return { holes, won, strokes, unclaimed: blocked ? 0 : carry };
+  const byHole = [...seq].sort((a, b) => a.hole - b.hole);
+  return { holes: byHole, seq, won, strokes, unclaimed: blocked ? 0 : carry };
 }
 
 export function skinsFlows(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {

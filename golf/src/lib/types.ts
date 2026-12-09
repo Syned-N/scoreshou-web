@@ -6,7 +6,7 @@ export interface Round {
   id: string; name: string; played_on: string; course_name: string;
   par: number[]; si: number[]; status: "live" | "finished";
   invite_code: string; created_by: string; created_at: string;
-  tee_name?: string | null; course_rating?: number | null; slope?: number | null;
+  tee_name?: string | null; course_rating?: number | null; slope?: number | null; start_hole?: number;
 }
 
 

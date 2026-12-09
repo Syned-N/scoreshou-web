@@ -42,6 +42,8 @@ export default function PlayersTab({ d }: { d: RoundData }) {
         </div>
       </div>
 
+      {d.isOwner && d.live && <StartHole d={d} />}
+
       <h2>Players</h2>
       <div className="card">
         {d.players.map((p) => <PlayerRow key={p.id} p={p} d={d} armed={armed} arm={arm} />)}
@@ -58,6 +60,24 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       {d.isOwner && (
         <button className={armed === "round" ? "armed" : "ghost danger"} onClick={deleteRound}>{armed === "round" ? "Tap again to delete this round for everyone" : "Delete round"}</button>
       )}
+    </div>
+  );
+}
+
+function StartHole({ d }: { d: RoundData }) {
+  const cur = d.round!.start_hole === 10 ? 10 : 1;
+  async function set(h: 1 | 10) {
+    if (h === cur) return;
+    try { await api("PATCH", `/rounds/${d.round!.id}`, { start_hole: h }); d.reload(); } catch (e) { d.toast(errMsg(e)); }
+  }
+  return (
+    <div className="card stack-s">
+      <b>Starting hole</b>
+      <div className="seg" role="group" aria-label="Starting hole">
+        <button aria-pressed={cur === 1} onClick={() => set(1)}>Hole 1</button>
+        <button aria-pressed={cur === 10} onClick={() => set(10)}>Hole 10</button>
+      </div>
+      <span className="small muted">Skins carryovers and match closeouts follow the order you play the holes.</span>
     </div>
   );
 }

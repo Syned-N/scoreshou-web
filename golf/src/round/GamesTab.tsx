@@ -102,7 +102,8 @@ function MatchBody({ cfg, d }: { cfg: MatchConfig; d: RoundData }) {
 function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   const r = skinsResult(cfg, d.lite, d.course!, d.scores);
   const initials = (id: string) => d.nameOf(id).slice(0, 2);
-  const last = r.holes.filter((h) => h.status !== "pending").pop();
+  const last = r.seq.filter((h) => h.status !== "pending").pop();
+  const nextHole = last ? r.seq[r.seq.indexOf(last) + 1]?.hole : undefined;
   return (
     <>
       <div className="small muted">
@@ -115,7 +116,8 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
           </span>
         ))}
       </div>
-      {last?.status === "carry" && <div className="small"><b>{last.value + 1} skins</b> riding on hole {Math.min(18, last.hole + 1)}</div>}
+      {last?.status === "carry" && nextHole && <div className="small"><b>{last.value + 1} skins</b> riding on hole {nextHole}</div>}
+      {last?.status === "carry" && !nextHole && <div className="small muted">Last hole tied: {last.value} skin{last.value > 1 ? "s" : ""} go unclaimed.</div>}
       <div className="tbl">
         {cfg.players.map((id) => (
           <div key={id} className="tr">

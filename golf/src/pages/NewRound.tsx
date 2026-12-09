@@ -30,6 +30,7 @@ export default function NewRound() {
   const [lib, setLib] = useState<LibCourse[] | null>(null);
   const [course, setCourse] = useState<Draft | null>(null);
   const [myFlight, setMyFlight] = useState(1);
+  const [start, setStart] = useState<1 | 10>(1);
   const [tee, setTee] = useState("");
   const [cr, setCr] = useState("");
   const [slope, setSlope] = useState("");
@@ -72,7 +73,7 @@ export default function NewRound() {
       const r = await api<{ id: string }>("POST", "/rounds", {
         name: name.trim(), played_on: date, course_name: course.name.trim(), par: course.par, si: course.si,
         tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees,
-        my_flight: myFlight, guests: list,
+        my_flight: myFlight, guests: list, start_hole: start,
       });
       nav(`/r/${r.id}?tab=players`, { replace: true });
     } catch (e) { toast(errMsg(e)); } finally { setBusy(false); }
@@ -92,6 +93,11 @@ export default function NewRound() {
           <input id="rname" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
           <label className="lbl" htmlFor="rdate">Date</label>
           <input id="rdate" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <span className="lbl">Starting hole</span>
+          <div className="seg" role="group" aria-label="Starting hole">
+            <button aria-pressed={start === 1} onClick={() => setStart(1)}>Hole 1</button>
+            <button aria-pressed={start === 10} onClick={() => setStart(10)}>Hole 10</button>
+          </div>
         </div>
 
         <h2>Course</h2>
