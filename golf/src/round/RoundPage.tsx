@@ -17,7 +17,7 @@ export type RoundData = ReturnType<typeof useRound> & {
   toast: (m: string) => void;
 };
 
-const TABS = [["games", "Games"], ["score", "Score"], ["settle", "Settle"], ["players", "Players"]] as const;
+const TABS = [["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Settle"]] as const;
 
 export default function RoundPage() {
   const { id = "" } = useParams();
