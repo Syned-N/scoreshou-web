@@ -1,0 +1,64 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { api, ApiError, getToken, setToken } from "./api";
+import type { Profile } from "./types";
+
+interface Ctx {
+  profile: Profile | null;
+  loading: boolean;
+  signUp: (name: string) => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  signOut: () => void;
+  toast: (msg: string) => void;
+}
+
+const SessionCtx = createContext<Ctx>(null as unknown as Ctx);
+export const useSession = () => useContext(SessionCtx);
+
+const num = (p: Profile): Profile => ({ ...p, handicap: p.handicap == null ? null : Number(p.handicap) });
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const refreshProfile = useCallback(async () => {
+    if (!getToken()) { setProfile(null); return; }
+    try { setProfile(num(await api<Profile>("GET", "/me"))); }
+    catch (e) { if (e instanceof ApiError && e.status === 401) { setToken(null); setProfile(null); } else throw e; }
+  }, []);
+
+  useEffect(() => {
+    // A "use on another phone" link carries the token in the hash: /device#<token>
+    if (location.pathname === "/device" && location.hash.length > 20) {
+      setToken(decodeURIComponent(location.hash.slice(1)));
+      history.replaceState(null, "", "/");
+    }
+    let tries = 0;
+    const go = () => refreshProfile().then(() => setLoading(false)).catch(() => {
+      // Offline at launch: keep retrying rather than signing the phone out.
+      if (++tries < 30) setTimeout(go, 2000); else setLoading(false);
+    });
+    go();
+  }, [refreshProfile]);
+
+  const signUp = useCallback(async (name: string) => {
+    const r = await api<{ token: string; profile: Profile }>("POST", "/me", { name });
+    setToken(r.token);
+    setProfile(num(r.profile));
+  }, []);
+
+  const signOut = useCallback(() => { setToken(null); setProfile(null); }, []);
+
+  const toast = useCallback((m: string) => {
+    setMsg(m);
+    window.clearTimeout((toast as unknown as { t?: number }).t);
+    (toast as unknown as { t?: number }).t = window.setTimeout(() => setMsg(null), 3200);
+  }, []);
+
+  return (
+    <SessionCtx.Provider value={{ profile, loading, signUp, refreshProfile, signOut, toast }}>
+      {children}
+      {msg && <div className="toast" role="status">{msg}</div>}
+    </SessionCtx.Provider>
+  );
+}

@@ -1,0 +1,19 @@
+# PickleShou / PadelShou: one Cloudflare Worker serves the app (./dist) and the API (/api/*), with a D1 database.
+# pickleshou.com opens pickleball, padelshou.com opens padel.
+name = "racketshou"
+main = "worker/index.ts"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Created automatically on first deploy; tables are made on the first API request.
+[[d1_databases]]
+binding = "DB"
+database_name = "racketshou"
+
+[observability]
+enabled = true
