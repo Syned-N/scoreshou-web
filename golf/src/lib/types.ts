@@ -1,0 +1,23 @@
+import type { GameRow } from "../engine";
+
+export interface Profile { id: string; display_name: string; handicap: number | null; paynow: string | null }
+
+export interface Round {
+  id: string; name: string; played_on: string; course_name: string;
+  par: number[]; si: number[]; status: "live" | "finished";
+  invite_code: string; created_by: string; created_at: string;
+  tee_name?: string | null; course_rating?: number | null; slope?: number | null;
+}
+
+
+export interface RoundPlayer {
+  id: string; round_id: string; user_id: string | null; name: string;
+  handicap: number; flight: number; paynow: string | null;
+}
+
+export type GameDb = GameRow & { round_id: string; created_by: string; created_at: string };
+
+export interface Payment {
+  id: string; round_id: string; from_player: string; to_player: string; amount: number;
+  status: "pending" | "paid" | "confirmed"; paid_at: string | null; confirmed_at: string | null;
+}

@@ -1,0 +1,154 @@
+import { describe, it, expect } from "vitest";
+import {
+  allocate, allocateNine, splitByNine, matchSegments, segmentText, matchFlows,
+  skinsResult, skinsFlows, potStandings, potFlows, netBalances, minimiseTransfers, sum,
+  type MatchConfig, type Scores, type Flow,
+} from "./index";
+import { crc16, payNowPayload, parsePayNow } from "./paynow";
+
+// Vinpearl Nha Trang
+const course = {
+  par: [4, 4, 3, 4, 5, 5, 4, 3, 4, 3, 5, 4, 3, 4, 4, 3, 5, 4],
+  si: [11, 17, 15, 1, 7, 3, 5, 9, 13, 18, 10, 14, 16, 6, 2, 12, 8, 4],
+};
+const fill = (v: number, n = 18) => Array(18).fill(null).map((_, i) => (i < n ? v : null));
+
+describe("stroke allocation", () => {
+  it("puts n strokes on SI 1..n", () => {
+    const a = allocate(6, course.si);
+    expect(sum(a)).toBe(6);
+    course.si.forEach((s, i) => expect(a[i]).toBe(s <= 6 ? 1 : 0));
+  });
+  it("handles more than 18", () => {
+    const a = allocate(20, course.si);
+    expect(sum(a)).toBe(20);
+    expect(a[course.si.indexOf(1)]).toBe(2);
+    expect(a[course.si.indexOf(2)]).toBe(2);
+    expect(a[course.si.indexOf(3)]).toBe(1);
+  });
+  it("gives strokes back for plus handicaps from SI 18", () => {
+    const a = allocate(-2, course.si);
+    expect(sum(a)).toBe(-2);
+    expect(a[course.si.indexOf(18)]).toBe(-1);
+    expect(a[course.si.indexOf(17)]).toBe(-1);
+  });
+  it("splits by nine on the nine's hardest holes", () => {
+    const a = allocateNine(3, course.si, 0);
+    expect(sum(a)).toBe(3);
+    expect(a[3] + a[5] + a[6]).toBe(3); // SI 1, 3, 5 on the front
+    expect(splitByNine(7, course.si)).toEqual([4, 3]);
+  });
+});
+
+describe("match play", () => {
+  const cfg: MatchConfig = { giver: "A", receiver: "B", strokes: 0, split: false, front: 0, back: 0, stakes: { front: 50, back: 50, overall: 100 } };
+  it("A wins every hole: closes out 5&4 front and 10&8 overall", () => {
+    const scores: Scores = { A: fill(4), B: fill(5) };
+    const segs = matchSegments(cfg, course, scores);
+    expect(segs[0]).toMatchObject({ diff: 9, done: true });
+    expect(segmentText(segs[0], "A", "B")).toBe("A 9 up");
+    const partial: Scores = { A: fill(4, 10), B: fill(5, 10) };
+    const s2 = matchSegments(cfg, course, partial);
+    expect(segmentText(s2[2], "A", "B")).toBe("A 10&8");
+    expect(s2[1].done).toBe(false);
+  });
+  it("strokes turn losses into halves", () => {
+    const c = { ...cfg, strokes: 18 };
+    const scores: Scores = { A: fill(4), B: fill(5) };
+    const segs = matchSegments(c, course, scores);
+    expect(segs.map((s) => s.diff)).toEqual([0, 0, 0]);
+    expect(segmentText(segs[2], "A", "B")).toBe("Halved");
+  });
+  it("dormie and flows", () => {
+    const scores: Scores = { A: [3, 4, 4, 4, 4, 4, null, null, null, ...Array(9).fill(null)], B: [4, 4, 4, 4, 4, 4, null, null, null, ...Array(9).fill(null)] };
+    // A 1 up after 6 on the front: not dormie (3 left)
+    const s = matchSegments(cfg, course, scores);
+    expect(segmentText(s[0], "A", "B")).toBe("A 1 up");
+    const f = matchFlows(cfg, course, scores, "m");
+    expect(f.find((x) => x.label.endsWith("Front"))).toMatchObject({ from: "B", to: "A", amount: 50, decided: false });
+  });
+});
+
+describe("skins", () => {
+  const players = [{ id: "A", name: "A", handicap: 0 }, { id: "B", name: "B", handicap: 0 }, { id: "C", name: "C", handicap: 0 }];
+  const cfg = { players: ["A", "B", "C"], stake: 10, net: false, allowance: 100, basis: "full" as const, carryover: true };
+  it("carries ties and pays the carried value", () => {
+    const s: Scores = { A: fill(4), B: fill(4), C: fill(4) };
+    s.A = [...s.A]; s.A[2] = 3; // A wins hole 3 worth 3 skins
+    const r = skinsResult(cfg, players, course, s);
+    expect(r.holes[0].status).toBe("carry");
+    expect(r.holes[2]).toMatchObject({ status: "won", winner: "A", value: 3 });
+    expect(r.won.A).toBe(3);
+    const flows = skinsFlows(cfg, players, course, s, "Skins");
+    expect(sum(flows.map((f) => f.amount))).toBe(60); // B and C each pay 30
+  });
+  it("stops at the first hole someone hasn't scored", () => {
+    const s: Scores = { A: fill(4, 5), B: fill(5, 18), C: fill(5, 18) };
+    const r = skinsResult(cfg, players, course, s);
+    expect(r.won.A).toBe(5);
+    expect(r.holes[5].status).toBe("pending");
+  });
+});
+
+describe("pot games", () => {
+  const players = [{ id: "A", name: "A", handicap: 10 }, { id: "B", name: "B", handicap: 20 }, { id: "C", name: "C", handicap: 0 }];
+  const cfg = { players: ["A", "B", "C"], stake: 30, allowance: 100, basis: "full" as const };
+  it("stableford points and pot split", () => {
+    const s: Scores = { A: course.par.map((p) => p + 1), B: course.par.map((p) => p + 1), C: course.par.map((p) => p + 1) };
+    const r = potStandings("stableford", cfg, players, course, s);
+    // B: 20 strokes -> 18 holes at net par or better
+    expect(r.rows[0].id).toBe("B");
+    expect(r.complete).toBe(true);
+    const f = potFlows("stableford", cfg, players, course, s, "Stb");
+    expect(sum(f.map((x) => x.amount))).toBe(60);
+    expect(f.every((x) => x.to === "B" && x.decided)).toBe(true);
+  });
+  it("tie for the lead splits", () => {
+    const s: Scores = { A: fill(4), B: fill(4), C: fill(5) };
+    const two = [{ id: "A", name: "A", handicap: 0 }, { id: "B", name: "B", handicap: 0 }, { id: "C", name: "C", handicap: 0 }];
+    const f = potFlows("stroke", cfg, two, course, s, "Medal");
+    expect(f).toHaveLength(2);
+    expect(f.every((x) => x.from === "C" && x.amount === 15)).toBe(true);
+  });
+});
+
+describe("settlement", () => {
+  it("nets and minimises", () => {
+    const flows: Flow[] = [
+      { from: "A", to: "B", amount: 50, decided: true, label: "" },
+      { from: "B", to: "C", amount: 50, decided: true, label: "" },
+      { from: "D", to: "C", amount: 20, decided: false, label: "" },
+    ];
+    const dec = netBalances(flows, ["A", "B", "C", "D"], true);
+    expect(dec).toEqual({ A: -50, B: 0, C: 50, D: 0 });
+    expect(minimiseTransfers(dec)).toEqual([{ from: "A", to: "C", amount: 50 }]);
+    const proj = netBalances(flows, ["A", "B", "C", "D"], false);
+    const t = minimiseTransfers(proj);
+    expect(sum(t.map((x) => x.amount))).toBe(70);
+    expect(t.length).toBe(2);
+  });
+  it("handles cents", () => {
+    const t = minimiseTransfers({ A: -33.33, B: -33.34, C: 66.67 });
+    expect(sum(t.map((x) => Math.round(x.amount * 100)))).toBe(6667);
+  });
+});
+
+describe("paynow", () => {
+  it("crc matches the CCITT-FALSE check value", () => {
+    expect(crc16("123456789")).toBe("29B1");
+  });
+  it("parses mobiles and UENs", () => {
+    expect(parsePayNow("9123 4567")).toEqual({ type: "mobile", value: "+6591234567" });
+    expect(parsePayNow("+65 81234567")).toEqual({ type: "mobile", value: "+6581234567" });
+    expect(parsePayNow("201912345K")).toEqual({ type: "uen", value: "201912345K" });
+    expect(parsePayNow("hello")).toBeNull();
+  });
+  it("builds a well-formed payload", () => {
+    const p = payNowPayload({ target: { type: "mobile", value: "+6591234567" }, amount: 12.5, name: "Wei" });
+    expect(p.startsWith("000201010212")).toBe(true);
+    expect(p).toContain("0009SG.PAYNOW");
+    expect(p).toContain("540512.50");
+    expect(p.slice(-8, -4)).toBe("6304");
+    expect(crc16(p.slice(0, -4))).toBe(p.slice(-4));
+  });
+});

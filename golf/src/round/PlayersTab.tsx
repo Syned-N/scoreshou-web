@@ -1,0 +1,131 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import type { RoundData } from "./RoundPage";
+import type { RoundPlayer } from "../lib/types";
+import { api, errMsg } from "../lib/api";
+import { gamePlayers } from "../engine";
+import { parseGuests } from "../pages/NewRound";
+import Avatar from "../lib/Avatar";
+
+export default function PlayersTab({ d }: { d: RoundData }) {
+  const nav = useNavigate();
+  const [guests, setGuests] = useState("");
+  const [armed, setArmed] = useState<string | null>(null);
+  const link = `${window.location.origin}/join/${d.round!.invite_code}`;
+  const wa = `https://wa.me/?text=${encodeURIComponent(`Scores and side games for ${d.round!.name} on GolfShou. Tap to join: ${link}`)}`;
+
+  function arm(k: string) { setArmed(k); setTimeout(() => setArmed((x) => (x === k ? null : x)), 3500); }
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(link); d.toast("Invite link copied"); } catch { d.toast(link); }
+  }
+  async function addGuests() {
+    const list = parseGuests(guests);
+    if (!list.length) return;
+    try { await api("POST", `/rounds/${d.round!.id}/players`, { players: list }); setGuests(""); d.reload(); }
+    catch (e) { d.toast(errMsg(e)); }
+  }
+  async function deleteRound() {
+    if (armed !== "round") return arm("round");
+    try { await api("DELETE", `/rounds/${d.round!.id}`); nav("/", { replace: true }); }
+    catch (e) { d.toast(errMsg(e)); }
+  }
+
+  return (
+    <div className="stack">
+      <div className="card stack">
+        <b>Invite the group</b>
+        <span className="small muted">Send this link to the group chat. Each person taps it, types their name once, then picks themselves from the list. Code <b className="mono">{d.round!.invite_code}</b></span>
+        <div className="row gap wrap">
+          <a className="btn primary" href={wa} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+          <button onClick={copy}>Copy link</button>
+        </div>
+      </div>
+
+      <h2>Players</h2>
+      <div className="card">
+        {d.players.map((p) => <PlayerRow key={p.id} p={p} d={d} armed={armed} arm={arm} />)}
+      </div>
+
+      {d.isOwner && d.live && (
+        <div className="card stack">
+          <label className="lbl" htmlFor="addg">Add players · name, handicap, flight</label>
+          <textarea id="addg" rows={3} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder={"Wei, 18, 1"} />
+          <button onClick={addGuests} disabled={!guests.trim()}>Add</button>
+        </div>
+      )}
+
+      {d.isOwner && (
+        <button className={armed === "round" ? "armed" : "ghost danger"} onClick={deleteRound}>{armed === "round" ? "Tap again to delete this round for everyone" : "Delete round"}</button>
+      )}
+    </div>
+  );
+}
+
+function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: string | null; arm: (k: string) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [name, setName] = useState(p.name);
+  const [hcp, setHcp] = useState(String(p.handicap));
+  const [flight, setFlight] = useState(String(p.flight));
+  const [paynow, setPaynow] = useState(p.paynow || "");
+  const canEdit = d.isOwner || p.user_id === d.uid;
+  const inGames = d.games.filter((g) => gamePlayers(g).includes(p.id)).length;
+
+  async function save() {
+    try {
+      await api("PATCH", `/players/${p.id}`, {
+        name: name.trim().slice(0, 40) || p.name,
+        handicap: Number(hcp) || 0,
+        flight: Math.max(1, Math.min(20, parseInt(flight) || 1)),
+        paynow: paynow.trim() || null,
+      });
+      setEdit(false); d.reload();
+    } catch (e) { d.toast(errMsg(e)); }
+  }
+  async function remove() {
+    if (armed !== "p" + p.id) return arm("p" + p.id);
+    try { await api("DELETE", `/players/${p.id}`); d.reload(); } catch (e) { d.toast(errMsg(e)); }
+  }
+  async function unlink() {
+    if (armed !== "u" + p.id) return arm("u" + p.id);
+    try { await api("PATCH", `/players/${p.id}`, { unlink: true }); setEdit(false); d.reload(); } catch (e) { d.toast(errMsg(e)); }
+  }
+
+  if (edit) {
+    return (
+      <div className="prow edit">
+        <div className="pedit">
+          <input id={`n_${p.id}`} aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input id={`h_${p.id}`} aria-label="Handicap" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} />
+          <input id={`f_${p.id}`} aria-label="Flight" inputMode="numeric" value={flight} onChange={(e) => setFlight(e.target.value)} />
+        </div>
+        <input id={`pn_${p.id}`} aria-label="PayNow" placeholder="PayNow mobile or UEN" value={paynow} onChange={(e) => setPaynow(e.target.value)} />
+        <span className="small muted">Changing a handicap doesn't change strokes in matches already set up.{d.isOwner && p.user_id && p.user_id !== d.uid ? " Unlink phone lets this player claim their name again from a new phone." : ""}</span>
+        <div className="row gap-s">
+          <button className="primary small" onClick={save}>Save</button>
+          <button className="ghost small" onClick={() => setEdit(false)}>Cancel</button>
+          {d.isOwner && p.user_id && p.user_id !== d.uid && (
+            <button className={`small ${armed === "u" + p.id ? "armed" : "ghost"}`} onClick={unlink}>
+              {armed === "u" + p.id ? "Unlink phone?" : "Unlink phone"}
+            </button>
+          )}
+          {d.isOwner && d.live && p.user_id !== d.uid && (
+            <button className={`small ${armed === "p" + p.id ? "armed" : "ghost danger"}`} onClick={remove}>
+              {armed === "p" + p.id ? (inGames ? `Remove (in ${inGames} games)?` : "Remove?") : "Remove"}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="prow">
+      <Avatar name={p.name} />
+      <div className="grow min0">
+        <b className="ellipsis">{p.name}{p.user_id === d.uid && <span className="you">you</span>}</b>
+        <span className="small muted">hcp {p.handicap} · flight {p.flight} · {p.user_id ? "joined" : "guest"}{p.paynow ? " · PayNow ✓" : ""}</span>
+      </div>
+      {canEdit && <button className="ghost small" onClick={() => setEdit(true)}>Edit</button>}
+    </div>
+  );
+}

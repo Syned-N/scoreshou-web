@@ -1,0 +1,335 @@
+// TeeLedger game engine. Pure functions only: scores in, results and money flows out.
+// Every game reads the same gross scores; strokes are applied per game.
+
+export type Scores = Record<string, (number | null)[]>; // playerId -> 18 gross scores (null = not entered)
+export interface Course { par: number[]; si: number[] }
+export interface PlayerLite { id: string; name: string; handicap: number }
+
+/** A money movement implied by a game result. `decided` = cannot change any more. */
+export interface Flow { from: string; to: string; amount: number; decided: boolean; label: string }
+
+const HOLES = 18;
+export const r2 = (v: number) => Math.round(v * 100) / 100;
+export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+
+export function gross(scores: Scores, pid: string, i: number): number | null {
+  const v = scores[pid]?.[i];
+  return typeof v === "number" ? v : null;
+}
+
+/* ------------------------------------------------------------ stroke allocation */
+
+/** Strokes received on each hole for a handicap of n over 18 holes, by stroke index.
+ *  Negative n (plus handicap) gives strokes back starting from SI 18. */
+export function allocate(n: number, si: number[]): number[] {
+  n = Math.round(n);
+  const base = Math.trunc(n / HOLES);
+  const rem = n - base * HOLES;
+  return si.map((s) => base + (rem > 0 && s <= rem ? 1 : 0) - (rem < 0 && s > HOLES + rem ? 1 : 0));
+}
+
+/** Strokes on one nine only (nine = 0 front, 1 back), placed on that nine's hardest holes. */
+export function allocateNine(n: number, si: number[], nine: 0 | 1): number[] {
+  n = Math.max(0, Math.round(n));
+  const start = nine * 9;
+  const order = [...Array(9)].map((_, k) => start + k).sort((a, b) => si[a] - si[b]);
+  const out = Array(HOLES).fill(0);
+  order.forEach((hole, rank) => { out[hole] = Math.floor(n / 9) + (rank < n % 9 ? 1 : 0); });
+  return out;
+}
+
+/** How a full-18 allocation splits between the nines. */
+export function splitByNine(n: number, si: number[]): [number, number] {
+  const a = allocate(Math.max(0, n), si);
+  return [sum(a.slice(0, 9)), sum(a.slice(9))];
+}
+
+/** Playing handicap under an allowance, optionally relative to the lowest in the game. */
+export function playingStrokes(hcp: number, allowance: number, basis: "full" | "low", lowest: number): number {
+  const ph = Math.round((hcp * allowance) / 100);
+  return basis === "low" ? ph - Math.round((lowest * allowance) / 100) : ph;
+}
+
+/* ------------------------------------------------------------ match play */
+
+export interface MatchConfig {
+  giver: string;     // better player, plays off scratch
+  receiver: string;  // gets the strokes
+  strokes: number;   // over 18 (used when split = false)
+  split: boolean;    // true = front/back set separately
+  front: number;
+  back: number;
+  stakes: { front: number; back: number; overall: number };
+}
+
+export function matchStrokes(cfg: MatchConfig, si: number[]): number[] {
+  if (cfg.split) {
+    const f = allocateNine(cfg.front, si, 0), b = allocateNine(cfg.back, si, 1);
+    return f.map((v, i) => v + b[i]);
+  }
+  return allocate(Math.max(0, cfg.strokes), si);
+}
+
+export function matchTotalStrokes(cfg: MatchConfig): number {
+  return cfg.split ? (cfg.front || 0) + (cfg.back || 0) : cfg.strokes || 0;
+}
+
+export type HoleOutcome = "W" | "L" | "H" | null; // from the giver's side
+
+export interface Segment {
+  key: "front" | "back" | "overall";
+  label: string;
+  diff: number;        // + giver up, - receiver up
+  played: number;
+  remaining: number;
+  closed: boolean;     // lead larger than holes left
+  done: boolean;
+  stake: number;
+}
+
+export function matchHoles(cfg: MatchConfig, course: Course, scores: Scores): HoleOutcome[] {
+  const shots = matchStrokes(cfg, course.si);
+  return [...Array(HOLES)].map((_, i) => {
+    const g = gross(scores, cfg.giver, i), r = gross(scores, cfg.receiver, i);
+    if (g == null || r == null) return null;
+    const net = r - shots[i];
+    return g < net ? "W" : net < g ? "L" : "H";
+  });
+}
+
+export function matchSegments(cfg: MatchConfig, course: Course, scores: Scores): Segment[] {
+  const holes = matchHoles(cfg, course, scores);
+  const seg = (key: Segment["key"], label: string, from: number, to: number, stake: number): Segment => {
+    let diff = 0, played = 0;
+    for (let i = from; i < to; i++) {
+      const o = holes[i];
+      if (!o) continue;
+      played++;
+      if (o === "W") diff++; else if (o === "L") diff--;
+    }
+    const remaining = to - from - played;
+    const closed = Math.abs(diff) > remaining;
+    return { key, label, diff, played, remaining, closed, done: closed || remaining === 0, stake: stake || 0 };
+  };
+  return [
+    seg("front", "Front", 0, 9, cfg.stakes.front),
+    seg("back", "Back", 9, 18, cfg.stakes.back),
+    seg("overall", "Overall", 0, 18, cfg.stakes.overall),
+  ];
+}
+
+/** Short status like "Wei 2 up", "AS thru 6", "Denys 3&2", "Halved". */
+export function segmentText(s: Segment, giverName: string, receiverName: string): string {
+  if (s.played === 0) return "Not started";
+  const leader = s.diff > 0 ? giverName : receiverName;
+  const a = Math.abs(s.diff);
+  if (s.done) {
+    if (!s.diff) return "Halved";
+    return s.closed && s.remaining > 0 ? `${leader} ${a}&${s.remaining}` : `${leader} ${a} up`;
+  }
+  if (!s.diff) return `All square thru ${s.played}`;
+  return `${leader} ${a} up${a === s.remaining ? ", dormie" : ""}`;
+}
+
+export function matchFlows(cfg: MatchConfig, course: Course, scores: Scores, label: string): Flow[] {
+  return matchSegments(cfg, course, scores)
+    .filter((s) => s.diff !== 0 && s.stake > 0)
+    .map((s) => {
+      const win = s.diff > 0 ? cfg.giver : cfg.receiver;
+      const lose = win === cfg.giver ? cfg.receiver : cfg.giver;
+      return { from: lose, to: win, amount: s.stake, decided: s.done, label: `${label} · ${s.label}` };
+    });
+}
+
+/* ------------------------------------------------------------ skins */
+
+export interface SkinsConfig {
+  players: string[];
+  stake: number;          // each other player pays this per skin to the winner
+  net: boolean;
+  allowance: number;      // percent of handicap
+  basis: "full" | "low";
+  carryover: boolean;
+}
+
+export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; value: number }
+
+export function skinsStrokes(cfg: SkinsConfig, players: PlayerLite[], si: number[]): Record<string, number[]> {
+  const ps = cfg.players.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
+  const low = Math.min(...ps.map((p) => p.handicap));
+  const out: Record<string, number[]> = {};
+  ps.forEach((p) => {
+    out[p.id] = cfg.net ? allocate(playingStrokes(p.handicap, cfg.allowance, cfg.basis, low), si) : Array(HOLES).fill(0);
+  });
+  return out;
+}
+
+export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores) {
+  const strokes = skinsStrokes(cfg, players, course.si);
+  const ids = cfg.players.filter((id) => strokes[id]);
+  const holes: SkinHole[] = [];
+  const won: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
+  let carry = 0, blocked = false;
+  for (let i = 0; i < HOLES; i++) {
+    const nets = ids.map((id) => { const g = gross(scores, id, i); return g == null ? null : g - strokes[id][i]; });
+    if (blocked || ids.length < 2 || nets.some((n) => n == null)) {
+      blocked = true;
+      holes.push({ hole: i + 1, status: "pending", winner: null, value: carry + 1 });
+      continue;
+    }
+    const best = Math.min(...(nets as number[]));
+    const at = ids.filter((_, k) => nets[k] === best);
+    if (at.length === 1) {
+      won[at[0]] += carry + 1;
+      holes.push({ hole: i + 1, status: "won", winner: at[0], value: carry + 1 });
+      carry = 0;
+    } else if (cfg.carryover) {
+      carry++;
+      holes.push({ hole: i + 1, status: "carry", winner: null, value: carry });
+    } else {
+      holes.push({ hole: i + 1, status: "dead", winner: null, value: 1 });
+    }
+  }
+  return { holes, won, strokes, unclaimed: blocked ? 0 : carry };
+}
+
+export function skinsFlows(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
+  const { holes } = skinsResult(cfg, players, course, scores);
+  const flows: Flow[] = [];
+  holes.forEach((h) => {
+    if (h.status !== "won" || !h.winner || !cfg.stake) return;
+    cfg.players.forEach((id) => {
+      if (id !== h.winner) flows.push({ from: id, to: h.winner!, amount: cfg.stake * h.value, decided: true, label: `${label} · hole ${h.hole}` });
+    });
+  });
+  return flows;
+}
+
+/* ------------------------------------------------------------ Stableford and net medal (pot games) */
+
+export interface PotConfig {
+  players: string[];
+  stake: number;          // each player's entry; winners split the pot
+  allowance: number;
+  basis: "full" | "low";
+}
+
+export interface PotStanding { id: string; total: number; thru: number; strokes: number }
+
+export function potStandings(kind: "stableford" | "stroke", cfg: PotConfig, players: PlayerLite[], course: Course, scores: Scores) {
+  const ps = cfg.players.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
+  const low = Math.min(...ps.map((p) => p.handicap));
+  const allPlayed = (i: number) => ps.every((p) => gross(scores, p.id, i) != null);
+  const common = [...Array(HOLES).keys()].filter(allPlayed);
+  const rows: PotStanding[] = ps.map((p) => {
+    const ph = playingStrokes(p.handicap, cfg.allowance, cfg.basis, low);
+    const shots = allocate(ph, course.si);
+    let total = 0, thru = 0;
+    for (let i = 0; i < HOLES; i++) {
+      const g = gross(scores, p.id, i);
+      if (g == null) continue;
+      thru++;
+      const net = g - shots[i];
+      total += kind === "stableford" ? Math.max(0, 2 + course.par[i] - net) : net;
+    }
+    return { id: p.id, total, thru, strokes: ph };
+  });
+  // For live comparison use only holes everyone has played, so a player who is ahead on holes isn't penalised.
+  const compare: Record<string, number> = {};
+  ps.forEach((p) => {
+    const ph = playingStrokes(p.handicap, cfg.allowance, cfg.basis, low);
+    const shots = allocate(ph, course.si);
+    compare[p.id] = sum(common.map((i) => {
+      const net = (gross(scores, p.id, i) as number) - shots[i];
+      return kind === "stableford" ? Math.max(0, 2 + course.par[i] - net) : net;
+    }));
+  });
+  const complete = ps.length > 1 && common.length === HOLES;
+  const better = (a: number, b: number) => (kind === "stableford" ? a > b : a < b);
+  let leaders: string[] = [];
+  if (common.length) {
+    let best: number | null = null;
+    ps.forEach((p) => {
+      const v = compare[p.id];
+      if (best == null || better(v, best)) { best = v; leaders = [p.id]; }
+      else if (v === best) leaders.push(p.id);
+    });
+  }
+  rows.sort((a, b) => (kind === "stableford" ? b.total - a.total : a.total - b.total));
+  return { rows, leaders, complete, commonHoles: common.length };
+}
+
+export function potFlows(kind: "stableford" | "stroke", cfg: PotConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
+  const { leaders, complete } = potStandings(kind, cfg, players, course, scores);
+  if (!leaders.length || !cfg.stake || leaders.length === cfg.players.length) return [];
+  const flows: Flow[] = [];
+  cfg.players.filter((id) => !leaders.includes(id)).forEach((loser) => {
+    leaders.forEach((w) => flows.push({ from: loser, to: w, amount: cfg.stake / leaders.length, decided: complete, label }));
+  });
+  return flows;
+}
+
+/* ------------------------------------------------------------ settlement */
+
+export function netBalances(flows: Flow[], ids: string[], decidedOnly: boolean): Record<string, number> {
+  const net: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
+  flows.forEach((f) => {
+    if (decidedOnly && !f.decided) return;
+    if (!(f.from in net) || !(f.to in net)) return;
+    net[f.from] -= f.amount;
+    net[f.to] += f.amount;
+  });
+  for (const k in net) net[k] = r2(net[k]);
+  return net;
+}
+
+export interface Transfer { from: string; to: string; amount: number }
+
+/** Fewest practical transfers that clear every balance (largest debtor pays largest creditor). */
+export function minimiseTransfers(net: Record<string, number>): Transfer[] {
+  const cents = Object.entries(net).map(([id, v]) => [id, Math.round(v * 100)] as [string, number]);
+  const cr = cents.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const dr = cents.filter(([, v]) => v < 0).map(([id, v]) => [id, -v] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const out: Transfer[] = [];
+  let i = 0, j = 0;
+  while (i < dr.length && j < cr.length) {
+    const x = Math.min(dr[i][1], cr[j][1]);
+    if (x > 0) out.push({ from: dr[i][0], to: cr[j][0], amount: x / 100 });
+    dr[i][1] -= x; cr[j][1] -= x;
+    if (dr[i][1] === 0) i++;
+    if (cr[j][1] === 0) j++;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------ game dispatch */
+
+export type GameRow =
+  | { id: string; type: "match"; config: MatchConfig }
+  | { id: string; type: "skins"; config: SkinsConfig }
+  | { id: string; type: "stableford"; config: PotConfig }
+  | { id: string; type: "stroke"; config: PotConfig };
+
+export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
+  switch (g.type) {
+    case "match": return `${nameOf(g.config.giver)} v ${nameOf(g.config.receiver)}`;
+    case "skins": return `Skins (${g.config.players.length})`;
+    case "stableford": return `Stableford (${g.config.players.length})`;
+    case "stroke": return `Net medal (${g.config.players.length})`;
+  }
+}
+
+export function gameFlows(g: GameRow, players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string): Flow[] {
+  const label = gameLabel(g, nameOf);
+  switch (g.type) {
+    case "match": return matchFlows(g.config, course, scores, label);
+    case "skins": return skinsFlows(g.config, players, course, scores, label);
+    case "stableford": return potFlows("stableford", g.config, players, course, scores, label);
+    case "stroke": return potFlows("stroke", g.config, players, course, scores, label);
+  }
+}
+
+/** Every player a game involves. */
+export function gamePlayers(g: GameRow): string[] {
+  return g.type === "match" ? [g.config.giver, g.config.receiver] : g.config.players;
+}
