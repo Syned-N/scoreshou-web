@@ -1,4 +1,4 @@
-// TeeLedger game engine. Pure functions only: scores in, results and money flows out.
+// GolfShou game engine. Pure functions only: scores in, results and money flows out.
 // Every game reads the same gross scores; strokes are applied per game.
 
 export type Scores = Record<string, (number | null)[]>; // playerId -> 18 gross scores (null = not entered)
@@ -150,6 +150,7 @@ export interface SkinsConfig {
   allowance: number;      // percent of handicap
   basis: "full" | "low";
   carryover: boolean;
+  custom?: Record<string, number> | null; // strokes over 18 agreed by the group, per player (overrides handicaps)
 }
 
 export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; value: number }
@@ -159,9 +160,15 @@ export function skinsStrokes(cfg: SkinsConfig, players: PlayerLite[], si: number
   const low = Math.min(...ps.map((p) => p.handicap));
   const out: Record<string, number[]> = {};
   ps.forEach((p) => {
-    out[p.id] = cfg.net ? allocate(playingStrokes(p.handicap, cfg.allowance, cfg.basis, low), si) : Array(HOLES).fill(0);
+    out[p.id] = cfg.net ? allocate(skinsPlayerStrokes(cfg, p, low), si) : Array(HOLES).fill(0);
   });
   return out;
+}
+
+/** Strokes over 18 one player gets in a skins game: the group's own number if set, else from handicaps. */
+export function skinsPlayerStrokes(cfg: SkinsConfig, p: PlayerLite, low: number): number {
+  const c = cfg.custom?.[p.id];
+  return c != null ? Math.round(c) : playingStrokes(p.handicap, cfg.allowance, cfg.basis, low);
 }
 
 export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores) {
@@ -269,6 +276,98 @@ export function potFlows(kind: "stableford" | "stroke", cfg: PotConfig, players:
   return flows;
 }
 
+/* ------------------------------------------------------------ birdies and eagles */
+
+export interface BonusConfig {
+  players: string[];
+  birdie: number;  // each other player pays this per gross birdie
+  eagle: number;   // per gross eagle or better (a hole-in-one on a par 3 counts as an eagle)
+}
+
+export interface BonusEvent { hole: number; pid: string; kind: "birdie" | "eagle"; amount: number }
+
+export function bonusEvents(cfg: BonusConfig, course: Course, scores: Scores): BonusEvent[] {
+  const out: BonusEvent[] = [];
+  for (let i = 0; i < HOLES; i++) {
+    cfg.players.forEach((pid) => {
+      const g = gross(scores, pid, i);
+      if (g == null) return;
+      const toPar = g - course.par[i];
+      if (toPar <= -2 && cfg.eagle) out.push({ hole: i + 1, pid, kind: "eagle", amount: cfg.eagle });
+      else if (toPar === -1 && cfg.birdie) out.push({ hole: i + 1, pid, kind: "birdie", amount: cfg.birdie });
+    });
+  }
+  return out;
+}
+
+export function bonusFlows(cfg: BonusConfig, course: Course, scores: Scores, label: string): Flow[] {
+  const flows: Flow[] = [];
+  bonusEvents(cfg, course, scores).forEach((e) => {
+    cfg.players.forEach((id) => {
+      if (id !== e.pid) flows.push({ from: id, to: e.pid, amount: e.amount, decided: true, label: `${label} · ${e.kind} on ${e.hole}` });
+    });
+  });
+  return flows;
+}
+
+/* ------------------------------------------------------------ target scores (each player against their own target) */
+
+export interface TargetConfig {
+  a: string;
+  b: string;
+  targets: Record<string, { front: number; back: number }>; // gross target per nine
+  stakes: { front: number; back: number; overall: number };
+}
+
+export interface TargetSeg {
+  key: "front" | "back" | "overall";
+  label: string;
+  stake: number;
+  played: number;       // holes both have scored in this segment
+  total: number;        // holes in the segment
+  done: boolean;
+  rel: Record<string, number>;  // gross minus target (pro rata while in progress); lower is better
+  gross: Record<string, number>;
+  target: Record<string, number>;
+  leader: string | null;
+}
+
+/** Whoever finishes further under (or less over) their own target wins each nine and the overall. */
+export function targetSegments(cfg: TargetConfig, scores: Scores): TargetSeg[] {
+  const ids = [cfg.a, cfg.b];
+  const seg = (key: TargetSeg["key"], label: string, nines: (0 | 1)[], stake: number): TargetSeg => {
+    const rel: Record<string, number> = {}, grossT: Record<string, number> = {}, target: Record<string, number> = {};
+    let played = 0;
+    ids.forEach((id) => { rel[id] = 0; grossT[id] = 0; target[id] = 0; });
+    nines.forEach((n) => {
+      const holes = [...Array(9)].map((_, k) => n * 9 + k).filter((i) => ids.every((id) => gross(scores, id, i) != null));
+      played += holes.length;
+      ids.forEach((id) => {
+        const t = cfg.targets[id]?.[n === 0 ? "front" : "back"] ?? 0;
+        const g = sum(holes.map((i) => gross(scores, id, i) as number));
+        grossT[id] += g;
+        target[id] += t;
+        rel[id] += g - (t * holes.length) / 9;
+      });
+    });
+    ids.forEach((id) => { rel[id] = r2(rel[id]); });
+    const total = nines.length * 9;
+    const leader = played === 0 || rel[cfg.a] === rel[cfg.b] ? null : rel[cfg.a] < rel[cfg.b] ? cfg.a : cfg.b;
+    return { key, label, stake: stake || 0, played, total, done: played === total, rel, gross: grossT, target, leader };
+  };
+  return [
+    seg("front", "Front", [0], cfg.stakes.front),
+    seg("back", "Back", [1], cfg.stakes.back),
+    seg("overall", "Overall", [0, 1], cfg.stakes.overall),
+  ];
+}
+
+export function targetFlows(cfg: TargetConfig, scores: Scores, label: string): Flow[] {
+  return targetSegments(cfg, scores)
+    .filter((s) => s.leader && s.stake > 0)
+    .map((s) => ({ from: s.leader === cfg.a ? cfg.b : cfg.a, to: s.leader!, amount: s.stake, decided: s.done, label: `${label} · ${s.label}` }));
+}
+
 /* ------------------------------------------------------------ settlement */
 
 export function netBalances(flows: Flow[], ids: string[], decidedOnly: boolean): Record<string, number> {
@@ -308,7 +407,9 @@ export type GameRow =
   | { id: string; type: "match"; config: MatchConfig }
   | { id: string; type: "skins"; config: SkinsConfig }
   | { id: string; type: "stableford"; config: PotConfig }
-  | { id: string; type: "stroke"; config: PotConfig };
+  | { id: string; type: "stroke"; config: PotConfig }
+  | { id: string; type: "bonus"; config: BonusConfig }
+  | { id: string; type: "target"; config: TargetConfig };
 
 export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
   switch (g.type) {
@@ -316,6 +417,8 @@ export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
     case "skins": return `Skins (${g.config.players.length})`;
     case "stableford": return `Stableford (${g.config.players.length})`;
     case "stroke": return `Net medal (${g.config.players.length})`;
+    case "bonus": return `Birdies (${g.config.players.length})`;
+    case "target": return `${nameOf(g.config.a)} v ${nameOf(g.config.b)} targets`;
   }
 }
 
@@ -326,10 +429,14 @@ export function gameFlows(g: GameRow, players: PlayerLite[], course: Course, sco
     case "skins": return skinsFlows(g.config, players, course, scores, label);
     case "stableford": return potFlows("stableford", g.config, players, course, scores, label);
     case "stroke": return potFlows("stroke", g.config, players, course, scores, label);
+    case "bonus": return bonusFlows(g.config, course, scores, label);
+    case "target": return targetFlows(g.config, scores, label);
   }
 }
 
 /** Every player a game involves. */
 export function gamePlayers(g: GameRow): string[] {
-  return g.type === "match" ? [g.config.giver, g.config.receiver] : g.config.players;
+  if (g.type === "match") return [g.config.giver, g.config.receiver];
+  if (g.type === "target") return [g.config.a, g.config.b];
+  return g.config.players;
 }

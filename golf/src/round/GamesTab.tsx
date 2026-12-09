@@ -4,7 +4,8 @@ import type { GameDb } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import {
   matchSegments, segmentText, matchStrokes, matchTotalStrokes, splitByNine, skinsResult, potStandings, gameFlows, gamePlayers,
-  type MatchConfig, type SkinsConfig, type PotConfig,
+  skinsPlayerStrokes, bonusEvents, targetSegments, sum,
+  type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig,
 } from "../engine";
 
 const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString();
@@ -25,7 +26,7 @@ export default function GamesTab({ d }: { d: RoundData }) {
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
       {games.length === 0 && !adding && (
-        <div className="card muted">No games yet. Tap “+ Game” to add a match between two players, a skins game, or a Stableford or net medal pot.</div>
+        <div className="card muted">No games yet. Tap “+ Game” to add match play, skins, a target-score bet, birdie and eagle bonuses, or a Stableford or net medal pot.</div>
       )}
       {games.map((g) => <GameCard key={g.id} g={g} d={d} />)}
     </div>
@@ -53,8 +54,8 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
     <div className="card">
       <div className="row between top">
         <div className="min0">
-          <div className="gtype">{{ match: "Match play", skins: "Skins", stableford: "Stableford", stroke: "Net medal" }[g.type]}</div>
-          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : `${gamePlayers(g).length} players`}</b>
+          <div className="gtype">{{ match: "Match play", skins: "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "Birdies & eagles", target: "Target score" }[g.type]}</div>
+          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
           {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(Math.abs(myNet))}</span>}
@@ -64,6 +65,8 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
       {g.type === "match" && <MatchBody cfg={g.config} d={d} />}
       {g.type === "skins" && <SkinsBody cfg={g.config} d={d} />}
       {(g.type === "stableford" || g.type === "stroke") && <PotBody kind={g.type} cfg={g.config} d={d} />}
+      {g.type === "bonus" && <BonusBody cfg={g.config} d={d} />}
+      {g.type === "target" && <TargetBody cfg={g.config} d={d} />}
     </div>
   );
 }
@@ -103,7 +106,7 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {money(cfg.stake)} a skin from each player · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        {money(cfg.stake)} a skin from each player · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
@@ -115,9 +118,75 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
       {last?.status === "carry" && <div className="small"><b>{last.value + 1} skins</b> riding on hole {Math.min(18, last.hole + 1)}</div>}
       <div className="tbl">
         {cfg.players.map((id) => (
-          <div key={id} className="tr"><span className="ellipsis">{d.nameOf(id)}</span><span className="num">{r.won[id] ?? 0} skins</span></div>
+          <div key={id} className="tr">
+            <span className="ellipsis">{d.nameOf(id)}{cfg.net && r.strokes[id] && <span className="small muted"> · {strokeText(r.strokes[id])}</span>}</span>
+            <span className="num">{r.won[id] ?? 0} skins</span>
+          </div>
         ))}
       </div>
+    </>
+  );
+}
+
+/** "6 shots: 3 front, 3 back" from a per-hole allocation. */
+function strokeText(a: number[]) {
+  const t = sum(a);
+  if (!t) return "no shots";
+  return `${t} shot${t === 1 ? "" : "s"}: ${sum(a.slice(0, 9))} front, ${sum(a.slice(9))} back`;
+}
+
+function BonusBody({ cfg, d }: { cfg: BonusConfig; d: RoundData }) {
+  const ev = bonusEvents(cfg, d.course!, d.scores);
+  const others = cfg.players.length - 1;
+  return (
+    <>
+      <div className="small muted">Gross · {money(cfg.birdie)} a birdie, {money(cfg.eagle)} an eagle or better, from each other player</div>
+      <div className="tbl">
+        {cfg.players.map((id) => {
+          const mine = ev.filter((e) => e.pid === id);
+          const b = mine.filter((e) => e.kind === "birdie"), e = mine.filter((x) => x.kind === "eagle");
+          return (
+            <div key={id} className="tr">
+              <span className="ellipsis">{d.nameOf(id)}{mine.length > 0 && <span className="small muted"> · {mine.map((x) => `${x.kind === "eagle" ? "E" : "B"}${x.hole}`).join(" ")}</span>}</span>
+              <span className="num">{b.length}B {e.length}E · {money(sum(mine.map((x) => x.amount)) * others)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function TargetBody({ cfg, d }: { cfg: TargetConfig; d: RoundData }) {
+  const segs = targetSegments(cfg, d.scores);
+  const t = (id: string) => cfg.targets[id] || { front: 0, back: 0 };
+  const fmt = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "±") + (Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : Math.abs(v));
+  return (
+    <>
+      <div className="small muted">
+        Targets: {d.nameOf(cfg.a)} {t(cfg.a).front}/{t(cfg.a).back} · {d.nameOf(cfg.b)} {t(cfg.b).front}/{t(cfg.b).back} · {money(cfg.stakes.front)} / {money(cfg.stakes.back)} / {money(cfg.stakes.overall)}
+      </div>
+      <div className="segs">
+        {segs.map((s) => {
+          const mood = d.meId && s.leader && (d.meId === cfg.a || d.meId === cfg.b) ? (s.leader === d.meId ? "good" : "bad") : "";
+          return (
+            <div key={s.key} className={`sg ${mood} ${s.done ? "done" : ""}`}>
+              <div className="k"><span>{s.label}</span><span>{money(s.stake)}</span></div>
+              <div className="v">
+                {s.played === 0 ? "Not started" : (
+                  <>
+                    {s.leader ? `${d.nameOf(s.leader)}${s.done ? " wins" : " ahead"}` : s.done ? "Push" : "Level"}
+                    <span className="small muted" style={{ display: "block", fontWeight: 400 }}>
+                      {[cfg.a, cfg.b].map((id) => `${d.nameOf(id).slice(0, 8)} ${s.done ? `${s.gross[id]} (${fmt(s.rel[id])})` : fmt(s.rel[id])}`).join(" · ")}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="small muted">Gross score against your own target. Further under (or less over) wins. While a nine is in progress, targets count pro rata for the holes played.</div>
     </>
   );
 }
@@ -142,18 +211,22 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
 
 /* ---------------------------------------------------------------- add */
 
-type Kind = "match" | "skins" | "stableford" | "stroke";
+type Kind = "match" | "skins" | "target" | "bonus" | "stableford" | "stroke";
 
 function AddGame({ d, done }: { d: RoundData; done: () => void }) {
   const [kind, setKind] = useState<Kind>("match");
   return (
     <div className="card stack">
       <div className="seg wrap" role="group" aria-label="Game type">
-        {([["match", "Match play"], ["skins", "Skins"], ["stableford", "Stableford"], ["stroke", "Net medal"]] as const).map(([k, l]) => (
+        {([["match", "Match play"], ["skins", "Skins"], ["target", "Target score"], ["bonus", "Birdies"], ["stableford", "Stableford"], ["stroke", "Net medal"]] as const).map(([k, l]) => (
           <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>
         ))}
       </div>
-      {kind === "match" ? <MatchForm d={d} done={done} /> : kind === "skins" ? <SkinsForm d={d} done={done} /> : <PotForm d={d} kind={kind} done={done} />}
+      {kind === "match" ? <MatchForm d={d} done={done} />
+        : kind === "skins" ? <SkinsForm d={d} done={done} />
+        : kind === "target" ? <TargetForm d={d} done={done} />
+        : kind === "bonus" ? <BonusForm d={d} done={done} />
+        : <PotForm d={d} kind={kind} done={done} />}
     </div>
   );
 }
@@ -297,8 +370,21 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
   const [allow, setAllow] = useState("100");
   const [basis, setBasis] = useState<"full" | "low">("low");
   const [carry, setCarry] = useState(true);
+  const [own, setOwn] = useState(false);
+  const [custom, setCustom] = useState<Record<string, string>>({});
+
+  const chosen = d.players.filter((p) => sel.includes(p.id));
+  const low = Math.min(...chosen.map((p) => p.handicap));
+  const base: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry };
+  const fromHcp = (pid: string) => skinsPlayerStrokes(base, d.lite.find((p) => p.id === pid)!, low);
+  const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" ? num(custom[pid]) : fromHcp(pid));
+
+  function useOwn() {
+    setOwn(true);
+    setCustom(Object.fromEntries(chosen.map((p) => [p.id, String(fromHcp(p.id))])));
+  }
   async function save() {
-    const cfg: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry };
+    const cfg: SkinsConfig = { ...base, custom: net && own ? Object.fromEntries(sel.map((pid) => [pid, strokesOf(pid)])) : null };
     if (await insertGames(d, [{ type: "skins", config: cfg }])) done();
   }
   return (
@@ -309,9 +395,103 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
         <button aria-pressed={net} onClick={() => setNet(true)}>Net</button>
         <button aria-pressed={!net} onClick={() => setNet(false)}>Gross</button>
       </div>
-      {net && <HcpOptions allow={allow} setAllow={setAllow} basis={basis} setBasis={setBasis} />}
+      {net && (
+        <>
+          <div className="seg" role="group" aria-label="Where strokes come from">
+            <button aria-pressed={!own} onClick={() => setOwn(false)}>From handicaps</button>
+            <button aria-pressed={own} onClick={useOwn}>Set strokes ourselves</button>
+          </div>
+          {!own && <HcpOptions allow={allow} setAllow={setAllow} basis={basis} setBasis={setBasis} />}
+          <div className="tbl">
+            {chosen.map((p) => {
+              const n = strokesOf(p.id);
+              const [f, b] = splitByNine(n, d.course!.si);
+              return (
+                <div key={p.id} className="tr">
+                  <span className="ellipsis">{p.name} <span className="small muted">hcp {p.handicap}</span></span>
+                  {own ? (
+                    <label className="small row gap-s">strokes <input id={`sc_${p.id}`} className="w70" inputMode="numeric" value={custom[p.id] ?? ""} onChange={(e) => setCustom({ ...custom, [p.id]: e.target.value })} /></label>
+                  ) : <span className="num">{n} shot{n === 1 ? "" : "s"}</span>}
+                  <span className="small muted num">{n > 0 ? `${f} front · ${b} back` : "–"}</span>
+                </div>
+              );
+            })}
+          </div>
+          <span className="small muted">Strokes over 18 holes, placed on the hardest holes by stroke index. A player gets a shot on every hole whose index is at or below their number.</span>
+        </>
+      )}
       <label className="check"><input id="s_carry" type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} /> Ties carry over to the next hole</label>
       <button className="primary" disabled={sel.length < 2} onClick={save}>Add skins</button>
+    </>
+  );
+}
+
+function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
+  const par = d.course!.par;
+  const pf = sum(par.slice(0, 9)), pb = sum(par.slice(9));
+  const guess = (pid: string, n: 0 | 1) => { const h = d.players.find((p) => p.id === pid)?.handicap ?? 0; return String((n ? pb : pf) + Math.round(h / 2)); };
+  const [a, setA] = useState(d.meId || "");
+  const [b, setB] = useState("");
+  const [t, setT] = useState<Record<string, { front: string; back: string }>>({});
+  const [sf, setSf] = useState("10"), [sb, setSb] = useState("10"), [so, setSo] = useState("20");
+  const tv = (pid: string, k: "front" | "back") => t[pid]?.[k] ?? guess(pid, k === "front" ? 0 : 1);
+  const setTv = (pid: string, k: "front" | "back", v: string) => setT({ ...t, [pid]: { front: tv(pid, "front"), back: tv(pid, "back"), [k]: v } });
+  const ready = a && b && a !== b;
+  async function save() {
+    const cfg: TargetConfig = {
+      a, b,
+      targets: Object.fromEntries([a, b].map((pid) => [pid, { front: num(tv(pid, "front")), back: num(tv(pid, "back")) }])),
+      stakes: { front: num(sf), back: num(sb), overall: num(so) },
+    };
+    if (await insertGames(d, [{ type: "target", config: cfg }])) done();
+  }
+  const opts = d.players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>);
+  return (
+    <>
+      <p className="small muted">Each player sets a gross target per nine. Whoever finishes further under their target (or less over it) wins the nine; same for the overall. Equal is a push.</p>
+      <div className="row gap">
+        <select id="t_a" className="grow" value={a} onChange={(e) => setA(e.target.value)} aria-label="Player one"><option value="">Player</option>{opts}</select>
+        <span className="muted">v</span>
+        <select id="t_b" className="grow" value={b} onChange={(e) => setB(e.target.value)} aria-label="Player two"><option value="">Player</option>{opts}</select>
+      </div>
+      {ready && (
+        <div className="tbl">
+          {[a, b].map((pid) => (
+            <div key={pid} className="tr">
+              <span className="ellipsis">{d.nameOf(pid)}</span>
+              <label className="small row gap-s">Front <input id={`tf_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "front")} onChange={(e) => setTv(pid, "front", e.target.value)} /></label>
+              <label className="small row gap-s">Back <input id={`tb_${pid}`} className="w70" inputMode="numeric" value={tv(pid, "back")} onChange={(e) => setTv(pid, "back", e.target.value)} /></label>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row gap wrap">
+        <label className="small">Front $ <input id="t_sf" className="w70" inputMode="decimal" value={sf} onChange={(e) => setSf(e.target.value)} /></label>
+        <label className="small">Back $ <input id="t_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
+        <label className="small">Overall $ <input id="t_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
+      </div>
+      <button className="primary" disabled={!ready} onClick={save}>Add target bet</button>
+    </>
+  );
+}
+
+function BonusForm({ d, done }: { d: RoundData; done: () => void }) {
+  const [sel, setSel] = useState<string[]>(() => defaultSel(d));
+  const [birdie, setBirdie] = useState("10");
+  const [eagle, setEagle] = useState("50");
+  async function save() {
+    const cfg: BonusConfig = { players: sel, birdie: num(birdie), eagle: num(eagle) };
+    if (await insertGames(d, [{ type: "bonus", config: cfg }])) done();
+  }
+  return (
+    <>
+      <PlayerPicker d={d} sel={sel} setSel={setSel} />
+      <div className="row gap wrap">
+        <label className="small">$ per birdie <input id="b_b" className="w70" inputMode="decimal" value={birdie} onChange={(e) => setBirdie(e.target.value)} /></label>
+        <label className="small">$ per eagle <input id="b_e" className="w70" inputMode="decimal" value={eagle} onChange={(e) => setEagle(e.target.value)} /></label>
+      </div>
+      <span className="small muted">Gross scores. Every other player in this bet pays the amount to whoever makes it. A hole-in-one or albatross counts as an eagle.</span>
+      <button className="primary" disabled={sel.length < 2} onClick={save}>Add birdie bonus</button>
     </>
   );
 }
@@ -319,7 +499,7 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
 function HcpOptions({ allow, setAllow, basis, setBasis }: { allow: string; setAllow: (v: string) => void; basis: "full" | "low"; setBasis: (v: "full" | "low") => void }) {
   return (
     <div className="row gap wrap">
-      <label className="small">Handicap % <input id="h_allow" className="w70" inputMode="numeric" value={allow} onChange={(e) => setAllow(e.target.value)} /></label>
+      <label className="small" title="Share of each handicap used. 80 means a 20 handicap plays off 16.">Handicap % <input id="h_allow" className="w70" inputMode="numeric" value={allow} onChange={(e) => setAllow(e.target.value)} /></label>
       <select id="h_basis" value={basis} onChange={(e) => setBasis(e.target.value as "full" | "low")} aria-label="Strokes basis">
         <option value="low">Off the lowest handicap</option>
         <option value="full">Full handicaps</option>

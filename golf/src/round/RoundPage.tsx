@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { useRound } from "../lib/useRound";
@@ -17,12 +17,12 @@ export type RoundData = ReturnType<typeof useRound> & {
   toast: (m: string) => void;
 };
 
-const TABS = [["score", "Score"], ["games", "Games"], ["settle", "Settle"], ["players", "Players"]] as const;
+const TABS = [["games", "Games"], ["score", "Score"], ["settle", "Settle"], ["players", "Players"]] as const;
 
 export default function RoundPage() {
   const { id = "" } = useParams();
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get("tab") || "score";
+  const tabParam = sp.get("tab");
   const { profile, toast } = useSession();
   const onErr = useCallback((m: string) => toast(m), [toast]);
   const R = useRound(id, onErr);
@@ -41,6 +41,10 @@ export default function RoundPage() {
     };
   }, [R, uid, toast]);
 
+  // Open on Games until the round has games, then on Score. Decided once per visit so it doesn't jump mid-setup.
+  const firstTab = useRef<string | null>(null);
+  if (R.loaded && firstTab.current == null) firstTab.current = R.games.length ? "score" : "games";
+  const tab = tabParam || firstTab.current || "games";
   if (!R.loaded) return <><TopBar title="Round" back="/" /><div className="center muted">Loading round…</div></>;
   if (R.error || !R.round) return <><TopBar title="Round" back="/" /><div className="page"><div className="card">{R.error || "Round not found."}</div></div></>;
 

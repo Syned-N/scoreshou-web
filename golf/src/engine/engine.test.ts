@@ -152,3 +152,54 @@ describe("paynow", () => {
     expect(crc16(p.slice(0, -4))).toBe(p.slice(-4));
   });
 });
+
+/* ---------------------------------------------------------------- added for GolfShou */
+import { bonusFlows, targetSegments, targetFlows, skinsResult as skinsR } from "./index";
+
+describe("birdies and eagles", () => {
+  const course = { par: Array(18).fill(4), si: [...Array(18)].map((_, i) => i + 1) };
+  it("pays each other player per gross birdie and eagle", () => {
+    const sc = { A: [3, 2, 4, ...Array(15).fill(null)], B: [4, 4, 3, ...Array(15).fill(null)], C: Array(18).fill(null) };
+    const f = bonusFlows({ players: ["A", "B", "C"], birdie: 10, eagle: 50 }, course, sc, "Birdies");
+    const net = (id: string) => f.reduce((v, x) => v + (x.to === id ? x.amount : 0) - (x.from === id ? x.amount : 0), 0);
+    expect(net("A")).toBe(2 * 10 + 2 * 50 - 10);   // birdie on 1, eagle on 2, pays B for 3
+    expect(net("B")).toBe(2 * 10 - 10 - 50);   // birdie on 3, pays A twice
+    expect(net("C")).toBe(-10 - 50 - 10);
+  });
+});
+
+describe("target scores", () => {
+  const full = (n: number) => Array(9).fill(n);
+  const cfg = { a: "D", b: "M", targets: { D: { front: 50, back: 50 }, M: { front: 45, back: 45 } }, stakes: { front: 10, back: 10, overall: 20 } };
+  it("both under target: the one further under wins", () => {
+    // D shoots 48 (-2), M shoots 42 (-3) on the front
+    const sc = { D: [...full(5), 3, 4, 6, 7, ...Array(9).fill(null)].slice(0, 18), M: [...full(5), 3, 2, 3, 4, ...Array(9).fill(null)].slice(0, 18) };
+    sc.D = [6, 6, 5, 5, 5, 5, 5, 5, 6, ...Array(9).fill(null)];   // 48
+    sc.M = [5, 5, 5, 5, 4, 5, 4, 5, 4, ...Array(9).fill(null)];   // 42
+    const [front, back] = targetSegments(cfg, sc);
+    expect(front.rel).toEqual({ D: -2, M: -3 });
+    expect(front.leader).toBe("M");
+    expect(front.done).toBe(true);
+    expect(back.played).toBe(0);
+  });
+  it("both over target: the one less over wins", () => {
+    const sc = { D: [6, 6, 6, 6, 6, 6, 6, 6, 4, ...Array(9).fill(null)], M: [6, 6, 6, 6, 6, 6, 6, 6, 6, ...Array(9).fill(null)] }; // D 52 (+2), M 54 (+9)
+    const f = targetFlows(cfg, sc, "T");
+    expect(f.find((x) => x.label.endsWith("Front"))).toMatchObject({ from: "M", to: "D", amount: 10, decided: true });
+  });
+  it("tie on the nine is a push", () => {
+    const sc = { D: [...Array(8).fill(6), 2, ...Array(9).fill(null)], M: [...Array(8).fill(5), 5, ...Array(9).fill(null)] }; // 50 v 45
+    expect(targetSegments(cfg, sc)[0].leader).toBeNull();
+  });
+});
+
+describe("skins with strokes set by the group", () => {
+  it("uses the agreed strokes instead of handicaps", () => {
+    const course = { par: Array(18).fill(4), si: [...Array(18)].map((_, i) => i + 1) };
+    const players = [{ id: "A", name: "A", handicap: 0 }, { id: "B", name: "B", handicap: 30 }];
+    const sc = { A: [4, ...Array(17).fill(null)], B: [5, ...Array(17).fill(null)] };
+    const base = { players: ["A", "B"], stake: 10, net: true, allowance: 100, basis: "low" as const, carryover: true };
+    expect(skinsR(base, players, course, sc).holes[0].winner).toBe("B");   // 30 strokes: 2 on SI 1, net 3 beats 4
+    expect(skinsR({ ...base, custom: { A: 0, B: 0 } }, players, course, sc).holes[0].winner).toBe("A");
+  });
+});
