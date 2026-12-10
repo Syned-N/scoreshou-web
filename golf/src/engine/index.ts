@@ -164,10 +164,12 @@ export interface SkinsConfig {
   custom?: Record<string, number> | null; // strokes over 18 agreed by the group, per player (overrides handicaps)
   /** Buggy v buggy: each team's best net ball plays for the skin. null = every player for themselves. */
   teams?: string[][] | null;
+  /** Optional: a skin won with a real (gross) birdie or eagle is worth more. pot = multiply carried skins too; hole = only this hole's skin. */
+  boost?: { birdie: number; eagle: number; scope: "pot" | "hole" } | null;
 }
 
 /** winner = the winning player, or the first player of the winning team; team = its index in cfg.teams. */
-export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; team: number | null; value: number }
+export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; team: number | null; value: number; boost?: "birdie" | "eagle" }
 
 /** The sides competing for skins: teams when set (at least two non-empty), otherwise one side per player. */
 export function skinsSides(cfg: SkinsConfig, ids: string[] = cfg.players): string[][] {
@@ -212,8 +214,15 @@ export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Cou
     const best = Math.min(...sideBest);
     const at = sides.map((_, k) => k).filter((k) => sideBest[k] === best);
     if (at.length === 1) {
-      sides[at[0]].forEach((id) => { won[id] += carry + 1; });
-      holes.push({ hole: i + 1, status: "won", winner: sides[at[0]][0], team: teamMode ? at[0] : null, value: carry + 1 });
+      // A boost needs a real birdie or eagle from a player whose ball won the hole.
+      const side = sides[at[0]];
+      const toPar = Math.min(...side.filter((_, m) => nets[at[0]][m] === best).map((id) => (gross(scores, id, i) as number) - course.par[i]));
+      const b = cfg.boost;
+      const kind: SkinHole["boost"] = b && toPar <= -2 && b.eagle > 1 ? "eagle" : b && toPar === -1 && b.birdie > 1 ? "birdie" : b && toPar <= -2 && b.birdie > 1 ? "birdie" : undefined;
+      const mult = kind ? (kind === "eagle" ? b!.eagle : b!.birdie) : 1;
+      const value = !kind ? carry + 1 : b!.scope === "hole" ? carry + mult : (carry + 1) * mult;
+      side.forEach((id) => { won[id] += value; });
+      holes.push({ hole: i + 1, status: "won", winner: side[0], team: teamMode ? at[0] : null, value, ...(kind ? { boost: kind } : {}) });
       carry = 0;
     } else if (cfg.carryover) {
       carry++;

@@ -110,12 +110,12 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {money(cfg.stake)} a skin from each player{teams ? " in a losing buggy · best ball per buggy" : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        {money(cfg.stake)} a skin from each player{teams ? " in a losing buggy · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (whole pot)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
           <span key={h.hole} className={`sk ${h.status}`} title={`Hole ${h.hole}`}>
-            <i>{h.hole}</i>{h.status === "won" ? mark(h) + (h.value > 1 ? h.value : "") : h.status === "carry" ? "→" : h.status === "dead" ? "×" : ""}
+            <i>{h.hole}</i>{h.status === "won" ? mark(h) + (h.value > 1 ? h.value : "") + (h.boost ? "★" : "") : h.status === "carry" ? "→" : h.status === "dead" ? "×" : ""}
           </span>
         ))}
       </div>
@@ -411,6 +411,13 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
   const [sel, setSel] = useState<string[]>(() => defaultSel(d));
   const [buggy, setBuggy] = useState(buggies);
   const [teamOf, setTeamOf] = useState<Record<string, number>>({});
+  // Birdie money: paid separately by default (its own Birdies game), unless the round already has one.
+  const hasBirdies = d.games.some((g) => g.type === "bonus");
+  const [sideBirdies, setSideBirdies] = useState(!hasBirdies);
+  const [bBirdie, setBBirdie] = useState("10"), [bEagle, setBEagle] = useState("50");
+  const [boost, setBoost] = useState(false);
+  const [xBirdie, setXBirdie] = useState("2"), [xEagle, setXEagle] = useState("3");
+  const [scope, setScope] = useState<"pot" | "hole">("pot");
   const [stake, setStake] = useState("10");
   const [net, setNet] = useState(true);
   const [allow, setAllow] = useState("100");
@@ -426,7 +433,11 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
   const buggyOf = (pid: string) => teamOf[pid] ?? Math.min(nBuggies - 1, Math.floor(chosen.findIndex((p) => p.id === pid) / 2));
   const teams = [...Array(nBuggies).keys()].map((k) => chosen.filter((p) => buggyOf(p.id) === k).map((p) => p.id)).filter((t) => t.length);
   const teamsOk = !buggy || teams.length >= 2;
-  const base: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry, teams: buggy ? teams : null };
+  const boostOk = !boost || (num(xBirdie) >= 1 && num(xEagle) >= 1 && num(xBirdie) <= 10 && num(xEagle) <= 10);
+  const base: SkinsConfig = {
+    players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry, teams: buggy ? teams : null,
+    boost: boost ? { birdie: num(xBirdie), eagle: num(xEagle), scope } : null,
+  };
   const fromHcp = (pid: string) => skinsPlayerStrokes(base, d.lite.find((p) => p.id === pid)!, low);
   const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" && custom[pid] !== "-" ? num(custom[pid]) : fromHcp(pid));
   const bad = (pid: string) => own && !strokesOk(custom[pid]);
@@ -437,7 +448,9 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
   }
   async function save() {
     const cfg: SkinsConfig = { ...base, custom: net && own ? Object.fromEntries(sel.map((pid) => [pid, strokesOf(pid)])) : null };
-    if (await insertGames(d, [{ type: "skins", config: cfg }])) done();
+    const rows: { type: Kind; config: object }[] = [{ type: "skins", config: cfg }];
+    if (sideBirdies && (num(bBirdie) || num(bEagle))) rows.push({ type: "bonus", config: { players: sel, birdie: num(bBirdie), eagle: num(bEagle) } satisfies BonusConfig });
+    if (await insertGames(d, rows)) { if (rows.length > 1) d.toast("Added skins and birdies"); done(); }
   }
   return (
     <>
@@ -495,7 +508,38 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
         </>
       )}
       <label className="check"><input id="s_carry" type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} /> Ties carry over to the next hole</label>
-      <button className="primary" disabled={sel.length < 2 || !teamsOk || (net && chosen.some((p) => bad(p.id)))} onClick={save}>{buggy ? "Add buggy skins" : "Add skins"}</button>
+
+      <label className="check"><input id="s_side" type="checkbox" checked={sideBirdies} onChange={(e) => setSideBirdies(e.target.checked)} /> Birdies &amp; eagles paid separately</label>
+      {sideBirdies && (
+        <div className="stack-s">
+          <div className="row gap wrap">
+            <label className="small">$ per birdie <input id="s_bb" className="w70" inputMode="decimal" value={bBirdie} onChange={(e) => setBBirdie(e.target.value)} /></label>
+            <label className="small">$ per eagle <input id="s_be" className="w70" inputMode="decimal" value={bEagle} onChange={(e) => setBEagle(e.target.value)} /></label>
+          </div>
+          <span className="small muted">Real (gross) birdies only. Everyone else in the game pays whoever made it, whether or not the skin is won{buggy ? ", and it goes to that player, not the buggy" : ""}. Shows as its own Birdies game.{hasBirdies ? " This round already has a Birdies game, so leave this off unless it's a different group." : ""}</span>
+        </div>
+      )}
+
+      <label className="check"><input id="s_boost" type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} /> Birdie skin worth more</label>
+      {boost && (
+        <div className="stack-s">
+          <div className="row gap wrap">
+            <label className="small">Birdie × <input id="s_xb" className="w70" inputMode="decimal" value={xBirdie} onChange={(e) => setXBirdie(e.target.value)} /></label>
+            <label className="small">Eagle × <input id="s_xe" className="w70" inputMode="decimal" value={xEagle} onChange={(e) => setXEagle(e.target.value)} /></label>
+          </div>
+          {carry && (
+            <div className="seg" role="group" aria-label="What gets multiplied">
+              <button aria-pressed={scope === "pot"} onClick={() => setScope("pot")}>Whole pot</button>
+              <button aria-pressed={scope === "hole"} onClick={() => setScope("hole")}>This hole only</button>
+            </div>
+          )}
+          <span className="small muted">
+            Only when a real (gross) birdie or eagle wins the skin outright.{carry ? (scope === "pot" ? ` With 2 skins carried, a birdie win at ×${xBirdie || 2} is worth ${3 * (num(xBirdie) || 2)} skins.` : ` With 2 skins carried, a birdie win at ×${xBirdie || 2} is worth ${2 + (num(xBirdie) || 2)} skins.`) : ""}
+          </span>
+          {!boostOk && <p className="err">Multipliers go from 1 to 10.</p>}
+        </div>
+      )}
+      <button className="primary" disabled={sel.length < 2 || !teamsOk || !boostOk || (net && chosen.some((p) => bad(p.id)))} onClick={save}>{buggy ? "Add buggy skins" : "Add skins"}</button>
     </>
   );
 }

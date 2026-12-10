@@ -102,6 +102,24 @@ describe("skins", () => {
       const net = netBalances(skinsFlows(tcfg, four, course, s, "Skins"), ["A", "B", "C", "D"], true);
       expect(net).toEqual({ A: 20, B: 20, C: -20, D: -20 }); // 2 skins x $10 from each loser
     });
+    it("multiplies a skin won with a real birdie: whole pot or this hole only", () => {
+      const s: Scores = { A: fill(4), B: fill(4), C: fill(4), D: fill(4) };
+      s.C = [...s.C]; s.C[2] = 2; // hole 3 is a par 3: C birdies after two carried holes
+      const pot = skinsResult({ ...tcfg, boost: { birdie: 2, eagle: 3, scope: "pot" } }, four, course, s);
+      expect(pot.holes[2]).toMatchObject({ team: 1, value: 6, boost: "birdie" }); // (2 carried + 1) x 2
+      const hole = skinsResult({ ...tcfg, boost: { birdie: 2, eagle: 3, scope: "hole" } }, four, course, s);
+      expect(hole.holes[2]).toMatchObject({ value: 4, boost: "birdie" }); // 2 carried + 1 x 2
+      s.C[2] = 1; // hole in one on a par 3 counts as an eagle
+      expect(skinsResult({ ...tcfg, boost: { birdie: 2, eagle: 3, scope: "pot" } }, four, course, s).holes[2]).toMatchObject({ value: 9, boost: "eagle" });
+    });
+    it("doesn't boost a net birdie", () => {
+      const net = { ...tcfg, net: true, basis: "full" as const, boost: { birdie: 2, eagle: 3, scope: "pot" as const } };
+      const ps = four.map((p) => (p.id === "C" ? { ...p, handicap: 18 } : p));
+      const s: Scores = { A: fill(5), B: fill(5), C: fill(4), D: fill(6) }; // C nets 3 on every hole with a shot: not a real birdie
+      const r = skinsResult(net, ps, course, s);
+      expect(r.holes[0]).toMatchObject({ team: 1, value: 1 });
+      expect(r.holes[0].boost).toBeUndefined();
+    });
     it("falls back to every player for themselves without two teams", () => {
       const r = skinsResult({ ...tcfg, teams: [["A", "B", "C", "D"]] }, four, course, { A: fill(3), B: fill(4), C: fill(4), D: fill(4) });
       expect(r.holes[0]).toMatchObject({ winner: "A", team: null });
