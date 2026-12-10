@@ -562,8 +562,9 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
     });
   } catch (e) { console.error("scan fetch", e); return fail(500, "Couldn't reach the scorecard reader. Try again, or type the card in."); }
   if (!res.ok) {
-    console.error("scan", res.status, (await res.text().catch(() => "")).slice(0, 500));
-    fail(500, "The scorecard reader is busy. Try again in a minute, or type the card in.");
+    const detail = (await res.text().catch(() => "")).slice(0, 500);
+    console.error("scan", res.status, detail);
+    return json({ error: "The scorecard reader is busy. Try again in a minute, or type the card in.", detail: `${res.status} ${detail}` }, 500);
   }
   const out = await res.json() as { content?: { type: string; name?: string; input?: RawCard }[] };
   const raw = out.content?.find((c) => c.type === "tool_use" && c.name === SCORECARD_TOOL.name)?.input;
