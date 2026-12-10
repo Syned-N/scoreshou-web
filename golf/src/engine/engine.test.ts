@@ -291,3 +291,20 @@ describe("games played for a prize (lunch)", () => {
     expect(gFlows({ id: "g", type: "skins" as const, config: cfg }, ps, course, s, nameOf).length).toBeGreaterThan(0);
   });
 });
+
+import { remapGame } from "./index";
+describe("copying games from an earlier round", () => {
+  const old = new Set(["o1", "o2", "o3", "o4"]);
+  const map = { o1: "n1", o2: "n2", o3: "n3", o4: "n4" };
+  it("moves every player reference to the new round, keeping the settings", () => {
+    const g = { id: "g", type: "skins" as const, config: { players: ["o1", "o2", "o3", "o4"], stake: 10, net: true, allowance: 100, basis: "low" as const, carryover: true, teams: [["o1", "o2"], ["o3", "o4"]], custom: { o1: 0, o2: 9 }, prize: "Lunch" } };
+    expect(remapGame(g, old, map)).toEqual({ ...g.config, players: ["n1", "n2", "n3", "n4"], teams: [["n1", "n2"], ["n3", "n4"]], custom: { n1: 0, n2: 9 } });
+    const t = { id: "t", type: "target" as const, config: { a: "o1", b: "o2", targets: { o1: { front: 40, back: 41 }, o2: { front: 44, back: 45 } }, stakes: { front: 10, back: 10, overall: 20 } } };
+    expect(remapGame(t, old, map)).toMatchObject({ a: "n1", b: "n2", targets: { n1: { front: 40, back: 41 }, n2: { front: 44, back: 45 } } });
+  });
+  it("returns null when someone in the game isn't in this round", () => {
+    const m = { id: "m", type: "match" as const, config: { giver: "o1", receiver: "o4", strokes: 4, split: false, front: 2, back: 2, stakes: { front: 1, back: 1, overall: 2 } } };
+    expect(remapGame(m, old, { o1: "n1" })).toBeNull();
+    expect(remapGame(m, old, map)).toMatchObject({ giver: "n1", receiver: "n4", strokes: 4 });
+  });
+});

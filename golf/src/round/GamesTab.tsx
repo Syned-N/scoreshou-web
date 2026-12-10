@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import type { GameDb } from "../lib/types";
+import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import {
   matchSegments, segmentText, matchStrokes, matchTotalStrokes, splitByNine, skinsResult, potStandings, gameFlows, gamePlayers, prizeResult,
-  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, sum,
+  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, sum, remapGame, gameLabel,
   type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig, type VegasConfig, type PrizeOpt,
 } from "../engine";
 
@@ -266,6 +266,59 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
 
 type Kind = "match" | "skins" | "buggy" | "vegas" | "target" | "bonus" | "stableford" | "stroke";
 
+/** One tap to set up the same games as the last round this person played, matched to today's players by name. */
+function LastGames({ d, done }: { d: RoundData; done: () => void }) {
+  type Found = { round: Round; rows: { type: GameDb["type"]; config: object; label: string }[]; skipped: string[] };
+  const [state, setState] = useState<"idle" | "loading" | "none" | Found>("idle");
+
+  async function find() {
+    setState("loading");
+    try {
+      const list = (await api<Round[]>("GET", "/rounds")).filter((r) => r.id !== d.round!.id).slice(0, 6);
+      for (const r of list) {
+        const old = await api<{ round: Round; players: RoundPlayer[]; games: GameDb[] }>("GET", `/rounds/${r.id}`);
+        if (!old.games.length) continue;
+        // Same person: the same signed-in account, or the same name.
+        const map: Record<string, string> = {};
+        old.players.forEach((op) => {
+          const np = d.players.find((p) => (op.user_id && p.user_id === op.user_id)) || d.players.find((p) => p.name.trim().toLowerCase() === op.name.trim().toLowerCase());
+          if (np) map[op.id] = np.id;
+        });
+        const oldIds = new Set(old.players.map((p) => p.id));
+        const oldName = (id: string) => old.players.find((p) => p.id === id)?.name || "someone";
+        const rows: Found["rows"] = [], skipped: string[] = [];
+        old.games.forEach((g) => {
+          const cfg = remapGame(g, oldIds, map);
+          if (cfg) rows.push({ type: g.type, config: cfg, label: gameLabel({ ...g, config: cfg } as GameDb, d.nameOf) + (g.config.prize ? ` · ${g.config.prize}` : "") });
+          else skipped.push(gameLabel(g, oldName));
+        });
+        setState({ round: old.round, rows, skipped });
+        return;
+      }
+      setState("none");
+    } catch (e) { d.toast(errMsg(e)); setState("idle"); }
+  }
+  async function add(f: Found) {
+    if (await insertGames(d, f.rows.map((r) => ({ type: r.type as Kind, config: r.config })))) { d.toast(`Added ${f.rows.length} game${f.rows.length === 1 ? "" : "s"}`); done(); }
+  }
+
+  if (state === "idle" || state === "loading")
+    return <button className="solid big" disabled={state === "loading"} onClick={find}>{state === "loading" ? "Looking…" : "Same games as last time"}</button>;
+  if (state === "none") return <div className="card muted">No earlier round with games yet. Pick a game below.</div>;
+  const when = new Date(state.round.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return (
+    <div className="card stack">
+      <div><b className="big">From {state.round.name}</b><div className="small muted">{state.round.course_name} · {when}. Same players, strokes and amounts as that day.</div></div>
+      {state.rows.length > 0 && <div>{state.rows.map((r, k) => <div key={k} className="linerow"><span className="min0 ellipsis">{r.label}</span></div>)}</div>}
+      {state.skipped.length > 0 && <p className="notice">Left out, because someone in it isn't in this round: {state.skipped.join("; ")}.</p>}
+      {state.rows.length > 0
+        ? <button className="primary big" onClick={() => add(state)}>Add {state.rows.length === 1 ? "this game" : `these ${state.rows.length} games`}</button>
+        : <span className="small muted">None of those games fit today's players. Pick a game below.</span>}
+      <span className="small muted">Handicaps may have changed since then. Delete and re-add any game that needs new strokes.</span>
+    </div>
+  );
+}
+
 const TILES: [Kind, string, string][] = [
   ["match", "Match play", "One v one. Front, back and overall."],
   ["skins", "Skins", "Win the hole outright, win the skin."],
@@ -325,11 +378,14 @@ function AddGame({ d, done }: { d: RoundData; done: () => void }) {
   const [rule, setRule] = useState<"last" | "losers">("last");
   if (!kind) {
     return (
-      <div className="tiles">
-        {TILES.map(([k, name, desc]) => (
-          <button key={k} className="tile" onClick={() => setKind(k)}><b>{name}</b><span>{desc}</span></button>
-        ))}
-      </div>
+      <>
+        <LastGames d={d} done={done} />
+        <div className="tiles">
+          {TILES.map(([k, name, desc]) => (
+            <button key={k} className="tile" onClick={() => setKind(k)}><b>{name}</b><span>{desc}</span></button>
+          ))}
+        </div>
+      </>
     );
   }
   const prize: Prize = { money, rule, setRule, cfg: money ? {} : { prize: what.trim() || "Lunch", prizeRule: rule } };

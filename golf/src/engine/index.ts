@@ -588,3 +588,20 @@ export function gamePlayers(g: GameRow): string[] {
   if (g.type === "vegas") return [...g.config.teamA, ...g.config.teamB];
   return g.config.players;
 }
+
+/**
+ * Copies a game's settings from an earlier round onto this round's players.
+ * `map` goes from the old round's player ids to this round's; returns null if someone in the game isn't here.
+ */
+export function remapGame<T extends GameRow>(g: T, oldIds: Set<string>, map: Record<string, string>): T["config"] | null {
+  let missing = false;
+  const id = (v: string) => { if (!oldIds.has(v)) return v; if (!map[v]) missing = true; return map[v] ?? v; };
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return id(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as object).map(([k, x]) => [id(k), walk(x)]));
+    return v;
+  };
+  const cfg = walk(g.config) as T["config"];
+  return missing ? null : cfg;
+}
