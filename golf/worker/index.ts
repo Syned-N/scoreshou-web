@@ -15,7 +15,8 @@
 import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } from "../src/engine/scorecard";
 
 /** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
-export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; SCAN_MODEL?: string }
+export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string }
+const scanKey = (env: Env) => (env.ANTHROPIC_API_KEY || env.anthropic_api_key || "").trim();
 
 class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
 const fail = (status: number, msg: string): never => { throw new HttpError(status, msg); };
@@ -519,12 +520,12 @@ const SCAN_PATH = "/api/scan-card";
 on("GET", "/api/scan-status", async ({ req, env }) => {
   await auth(req, env);
   const names = Object.keys(env).filter((k) => k !== "DB" && k !== "ASSETS");
-  return { switched_on: !!env.ANTHROPIC_API_KEY, key_length: env.ANTHROPIC_API_KEY?.length ?? 0, variable_names: names };
+  return { switched_on: !!scanKey(env), key_length: scanKey(env).length, variable_names: names };
 });
 
 on("POST", SCAN_PATH, async ({ req, env, body }) => {
   const me = await auth(req, env);
-  if (!env.ANTHROPIC_API_KEY) fail(503, "Scorecard scan isn't switched on yet. Type the card in for now.");
+  if (!scanKey(env)) fail(503, "Scorecard scan isn't switched on yet. Type the card in for now.");
   const type = String(body.media_type || ""), data = typeof body.image === "string" ? body.image : "";
   if (!SCAN_TYPES.has(type) || data.length < 1000 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(400, "Send a photo of the scorecard");
 
@@ -537,7 +538,7 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
   try {
     res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      headers: { "x-api-key": scanKey(env), "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: env.SCAN_MODEL || "claude-sonnet-5-5",
         max_tokens: 2000,
