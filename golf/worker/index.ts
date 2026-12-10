@@ -515,6 +515,13 @@ const SCAN_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SCANS_PER_DAY = 20; // per phone account; each scan costs an AI call
 const SCAN_PATH = "/api/scan-card";
 
+// Setup check: which variable names this Worker can see (names only, never values).
+on("GET", "/api/scan-status", async ({ req, env }) => {
+  await auth(req, env);
+  const names = Object.keys(env).filter((k) => k !== "DB" && k !== "ASSETS");
+  return { switched_on: !!env.ANTHROPIC_API_KEY, key_length: env.ANTHROPIC_API_KEY?.length ?? 0, variable_names: names };
+});
+
 on("POST", SCAN_PATH, async ({ req, env, body }) => {
   const me = await auth(req, env);
   if (!env.ANTHROPIC_API_KEY) fail(503, "Scorecard scan isn't switched on yet. Type the card in for now.");
