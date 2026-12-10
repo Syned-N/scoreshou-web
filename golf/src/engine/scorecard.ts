@@ -62,7 +62,7 @@ export const SCORECARD_TOOL = {
 } as const;
 
 export const SCORECARD_PROMPT =
-  "This is a photo of a golf scorecard. Record exactly what is printed using the record_scorecard tool. " +
+  "This is a photo of a golf scorecard. Record exactly what is printed by calling the record_scorecard tool (always call it, even if the photo is unclear). " +
   "Read the par row and the men's stroke index (handicap) row for every hole, in hole order. " +
   "If the card has separate men's and ladies' rows, use the men's rows for par and stroke_index and put the ladies' rows in the ladies fields. " +
   "Use null for any value you cannot read; never guess. Only record course rating and slope where they are printed. " +

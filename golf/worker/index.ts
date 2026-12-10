@@ -553,7 +553,7 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
         model: env.SCAN_MODEL || "claude-sonnet-5-5",
         max_tokens: 2000,
         tools: [SCORECARD_TOOL],
-        tool_choice: { type: "tool", name: SCORECARD_TOOL.name },
+        tool_choice: { type: "auto" }, // newer models refuse a forced tool; the prompt asks for it
         messages: [{ role: "user", content: [
           { type: "image", source: { type: "base64", media_type: type, data } },
           { type: "text", text: SCORECARD_PROMPT },
@@ -566,8 +566,14 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
     console.error("scan", res.status, detail);
     return json({ error: "The scorecard reader is busy. Try again in a minute, or type the card in.", detail: `${res.status} ${detail}` }, 500);
   }
-  const out = await res.json() as { content?: { type: string; name?: string; input?: RawCard }[] };
-  const raw = out.content?.find((c) => c.type === "tool_use" && c.name === SCORECARD_TOOL.name)?.input;
+  const out = await res.json() as { content?: { type: string; name?: string; input?: RawCard; text?: string }[] };
+  let raw = out.content?.find((c) => c.type === "tool_use" && c.name === SCORECARD_TOOL.name)?.input;
+  if (!raw) { // fallback: the model answered in text; take the first JSON object in it
+    const text = (out.content || []).map((c) => c.text || "").join("\n");
+    const m = text.match(/\{[\s\S]*\}/);
+    if (m) { try { raw = JSON.parse(m[0]) as RawCard; } catch { /* not JSON */ } }
+    if (!raw) console.error("scan: no tool call", text.slice(0, 300));
+  }
   const read = Array.isArray(raw?.par) ? raw!.par!.filter((v) => v != null).length : 0;
   if (!raw || read < (Number(raw.holes) === 9 ? 5 : 9))
     fail(422, "Couldn't read a scorecard in that photo. Lay the card flat in good light with the par and index rows in frame.");
