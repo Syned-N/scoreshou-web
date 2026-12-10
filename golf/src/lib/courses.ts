@@ -9,11 +9,11 @@ export const PRESETS: CoursePreset[] = [
     par: [4, 5, 4, 3, 4, 4, 3, 5, 4, 4, 3, 4, 5, 3, 5, 3, 4, 4],
     si: [5, 7, 1, 11, 15, 17, 9, 13, 3, 16, 14, 8, 2, 12, 6, 18, 10, 4],
     tees: [
-      { name: "Gold", rating: 76.2, slope: 131, length: null },
-      { name: "Blue", rating: 74.9, slope: 129, length: null },
-      { name: "White", rating: 72.6, slope: 125, length: null },
+      { name: "Gold", rating: 76.2, slope: 131, length: 6271 },
+      { name: "Blue", rating: 74.9, slope: 129, length: 6022 },
+      { name: "White", rating: 72.6, slope: 125, length: 5556 },
     ],
-    note: "Singapore · par 71 · check SI against the club card",
+    note: "Singapore · par 71 · men's par and SI checked against the club card, Dec 2026",
   },
   {
     name: "Vinpearl Golf Nha Trang",
