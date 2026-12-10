@@ -2,10 +2,23 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { errMsg } from "../lib/api";
+import { isStandalone, tokenFromLink } from "../lib/install";
 
 /** First visit on a phone: just a name. No email, no password. */
 export default function Login() {
-  const { signUp } = useSession();
+  const { signUp, signInWithToken, notice } = useSession();
+  const [link, setLink] = useState("");
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+  const homeScreen = isStandalone();
+
+  async function useLink(e: React.FormEvent) {
+    e.preventDefault();
+    const t = tokenFromLink(link);
+    if (!t) { setLinkErr("That doesn't look like a phone link. Copy it again from Profile."); return; }
+    setBusy(true); setLinkErr(null);
+    if (!(await signInWithToken(t))) setLinkErr("That phone link didn't work. Copy it again from Profile in Safari.");
+    setBusy(false);
+  }
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -26,10 +39,21 @@ export default function Login() {
         <p>Every side game, one scorecard. Match play and skins worked out as you go, and one tidy list of who pays whom at the 19th hole.</p>
       </div>
       <div className="page narrow">
+        {notice && <div className="notice">{notice}</div>}
+        {homeScreen && (
+          <form className="card stack" onSubmit={useLink}>
+            <b>Already using GolfShou in Safari?</b>
+            <p className="small muted">In Safari, open GolfShou → your name (top right) → Copy my phone link. Then paste it here to carry on as you.</p>
+            <label className="lbl" htmlFor="plink">Phone link</label>
+            <input id="plink" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://golfshou.com/device#…" autoComplete="off" autoCapitalize="off" />
+            <button className="primary" disabled={busy || !link.trim()}>Sign in as me</button>
+            {linkErr && <p className="err">{linkErr}</p>}
+          </form>
+        )}
         <form className="card stack" onSubmit={go}>
-          <b>{joining ? "Joining a round?" : "Welcome"}</b>
+          <b>{joining ? "Joining a round?" : homeScreen ? "New to GolfShou?" : "Welcome"}</b>
           <label className="lbl" htmlFor="wname">Your name, as your group knows you</label>
-          <input id="wname" autoFocus value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
+          <input id="wname" autoFocus={!homeScreen} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Start"}</button>
           <p className="small muted">No email or password. This phone remembers you. To use another phone later, open Profile and copy your phone link.</p>
           {err && <p className="err">{err}</p>}

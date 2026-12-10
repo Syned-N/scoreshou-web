@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, getToken, setToken } from "./api";
 import type { Profile } from "./types";
+import { INSTALL_PARAM, isStandalone } from "./install";
 
 interface Ctx {
   profile: Profile | null;
   loading: boolean;
   signUp: (name: string) => Promise<void>;
+  signInWithToken: (token: string) => Promise<boolean>;
+  notice: string | null;
   refreshProfile: () => Promise<void>;
   signOut: () => void;
   toast: (msg: string) => void;
@@ -20,6 +23,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const refreshProfile = useCallback(async () => {
     if (!getToken()) { setProfile(null); return; }
@@ -33,8 +37,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setToken(decodeURIComponent(location.hash.slice(1)));
       history.replaceState(null, "", "/");
     }
+    // Home Screen app opened from a bookmark that carries a one-time code: swap it for this app's own sign-in.
+    const params = new URLSearchParams(location.search);
+    const install = params.get(INSTALL_PARAM);
+    let claim: Promise<unknown> = Promise.resolve();
+    if (install && isStandalone()) {
+      params.delete(INSTALL_PARAM);
+      const rest = params.toString();
+      history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
+      if (!getToken()) {
+        claim = api<{ token: string }>("POST", "/install-claim", { code: install })
+          .then((r) => setToken(r.token))
+          .catch((e) => setNotice(e instanceof Error ? e.message : String(e)));
+      }
+    }
     let tries = 0;
-    const go = () => refreshProfile().then(() => setLoading(false)).catch(() => {
+    const go = () => claim.then(refreshProfile).then(() => setLoading(false)).catch(() => {
       // Offline at launch: keep retrying rather than signing the phone out.
       if (++tries < 30) setTimeout(go, 2000); else setLoading(false);
     });
@@ -47,6 +65,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProfile(num(r.profile));
   }, []);
 
+  const signInWithToken = useCallback(async (token: string) => {
+    const before = getToken();
+    setToken(token);
+    try { setProfile(num(await api<Profile>("GET", "/me"))); setNotice(null); return true; }
+    catch { setToken(before); return false; }
+  }, []);
+
   const signOut = useCallback(() => { setToken(null); setProfile(null); }, []);
 
   const toast = useCallback((m: string) => {
@@ -56,7 +81,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <SessionCtx.Provider value={{ profile, loading, signUp, refreshProfile, signOut, toast }}>
+    <SessionCtx.Provider value={{ profile, loading, signUp, signInWithToken, notice, refreshProfile, signOut, toast }}>
       {children}
       {msg && <div className="toast" role="status">{msg}</div>}
     </SessionCtx.Provider>

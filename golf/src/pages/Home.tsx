@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { INSTALL_PARAM, isIOS, isStandalone } from "../lib/install";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { Round } from "../lib/types";
@@ -11,6 +12,24 @@ export default function Home() {
   const [rounds, setRounds] = useState<Round[] | null>(null);
   const [code, setCode] = useState("");
   const nav = useNavigate();
+  const loc = useLocation();
+  const [installBusy, setInstallBusy] = useState(false);
+  const [hideInstall, setHideInstall] = useState(() => { try { return localStorage.getItem("gs_hide_install") === "1"; } catch { return false; } });
+  const showInstall = isIOS() && !isStandalone() && !hideInstall;
+  const installReady = new URLSearchParams(loc.search).has(INSTALL_PARAM);
+
+  async function prepareInstall() {
+    setInstallBusy(true);
+    try {
+      const r = await api<{ code: string }>("POST", "/install-code");
+      nav(`/?${INSTALL_PARAM}=${r.code}`, { replace: true });
+    } catch (e) { toast(errMsg(e)); } finally { setInstallBusy(false); }
+  }
+  function dismissInstall() {
+    setHideInstall(true);
+    try { localStorage.setItem("gs_hide_install", "1"); } catch { /* storage blocked */ }
+    if (installReady) nav("/", { replace: true });
+  }
 
   useEffect(() => {
     api<Round[]>("GET", "/rounds").then(setRounds).catch((e) => { toast(errMsg(e)); setRounds([]); });
@@ -24,6 +43,29 @@ export default function Home() {
       <div className="page">
         {needsProfile && (
           <Link to="/profile" className="notice block">Add your handicap and PayNow number so rounds can set strokes and payouts for you.</Link>
+        )}
+        {showInstall && (
+          <div className="card stack">
+            {!installReady ? (
+              <>
+                <b>Put GolfShou on your Home Screen</b>
+                <p className="small muted">Opens like an app and keeps you signed in. Tap below first, so the icon knows it's you.</p>
+                <div className="row gap">
+                  <button className="primary grow" disabled={installBusy} onClick={prepareInstall}>{installBusy ? "One moment…" : "Add to Home Screen"}</button>
+                  <button className="ghost" onClick={dismissInstall}>Not now</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <b>Now add it</b>
+                <span>1. Tap <b>Share</b> (the square with an arrow) in Safari's toolbar.</span>
+                <span>2. Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</span>
+                <span>3. Open GolfShou from the Home Screen. You'll be signed in as {profile?.display_name}.</span>
+                <p className="small muted">Do it within 30 minutes. Don't share this page's address: it signs in as you. Already added the old icon? Delete it and add this one.</p>
+                <button className="ghost" onClick={dismissInstall}>Done</button>
+              </>
+            )}
+          </div>
         )}
         <div className="row gap">
           <Link to="/new" className="btn primary grow">New round</Link>

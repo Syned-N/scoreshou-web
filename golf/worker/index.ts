@@ -73,6 +73,9 @@ const SCHEMA = [
      tees TEXT NOT NULL DEFAULT '[]', source TEXT NOT NULL DEFAULT 'manual', created_by TEXT, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS scans (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS scans_user ON scans (user_id, created_at)`,
+  // Extra sign-ins for the same person, e.g. the iPhone Home Screen app, which can't see Safari's storage.
+  `CREATE TABLE IF NOT EXISTS devices (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS install_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 ];
 
 let schemaReady: Promise<unknown> | null = null;
@@ -115,7 +118,9 @@ async function auth(req: Request, env: Env): Promise<User> {
   const h = req.headers.get("authorization") || "";
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
   if (token.length < 20) fail(401, "Not signed in on this phone");
-  const u = await env.DB.prepare("SELECT id, display_name, handicap, paynow FROM users WHERE token_hash = ?").bind(await sha256(token)).first<User>();
+  const u = await env.DB.prepare(
+    "SELECT id, display_name, handicap, paynow FROM users WHERE token_hash = ?1 OR id = (SELECT user_id FROM devices WHERE token_hash = ?1)")
+    .bind(await sha256(token)).first<User>();
   return u ?? fail(401, "This phone's sign-in isn't recognised. Set your name again.");
 }
 
@@ -187,6 +192,35 @@ on("POST", "/api/me", async ({ env, body }) => {
   return { token, profile: user };
 });
 on("GET", "/api/me", async ({ req, env }) => auth(req, env));
+
+// Home Screen sign-in. Safari asks for a one-time code and puts it in the page address; the Home Screen
+// bookmark keeps that address, and on first open the Home Screen app trades the code for its own token.
+const INSTALL_MINUTES = 30;
+on("POST", "/api/install-code", async ({ req, env }) => {
+  const me = await auth(req, env);
+  const code = randomString(24, TOKEN_ALPHA);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM install_codes WHERE expires_at < ?").bind(now()),
+    env.DB.prepare("INSERT INTO install_codes (code_hash, user_id, expires_at) VALUES (?,?,?)")
+      .bind(await sha256(code), me.id, new Date(Date.now() + INSTALL_MINUTES * 60_000).toISOString()),
+  ]);
+  return { code, minutes: INSTALL_MINUTES };
+});
+on("POST", "/api/install-claim", async ({ env, body }) => {
+  const code = typeof body?.code === "string" ? body.code.trim() : "";
+  if (code.length < 20) fail(400, "That Home Screen link isn't complete.");
+  const h = await sha256(code);
+  const row = await env.DB.prepare("SELECT user_id, expires_at FROM install_codes WHERE code_hash = ?").bind(h).first<{ user_id: string; expires_at: string }>();
+  if (!row || row.expires_at < now())
+    fail(410, "This Home Screen link has expired. Open golfshou.com in Safari, tap Add to Home Screen again, and replace this icon.");
+  const token = randomString(40, TOKEN_ALPHA);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM install_codes WHERE code_hash = ?").bind(h),
+    env.DB.prepare("INSERT INTO devices (token_hash, user_id, created_at) VALUES (?,?,?)").bind(await sha256(token), row!.user_id, now()),
+  ]);
+  const profile = await env.DB.prepare("SELECT id, display_name, handicap, paynow FROM users WHERE id = ?").bind(row!.user_id).first<User>();
+  return { token, profile };
+});
 on("PATCH", "/api/me", async ({ req, env, body }) => {
   const me = await auth(req, env);
   const name = body.display_name !== undefined ? str(body.display_name, 40, "Name")! : me.display_name;
