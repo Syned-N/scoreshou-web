@@ -54,8 +54,8 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
     <div className="card">
       <div className="row between top">
         <div className="min0">
-          <div className="gtype">{{ match: "Match play", skins: "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "Birdies & eagles", target: "Target score", vegas: "Vegas" }[g.type]}</div>
-          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}` : `${gamePlayers(g).length} players`}</b>
+          <div className="gtype">{{ match: "Match play", skins: g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? "Buggy skins" : "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "Birdies & eagles", target: "Target score", vegas: "Vegas" }[g.type]}</div>
+          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}` : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
           {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(Math.abs(myNet))}</span>}
@@ -103,24 +103,31 @@ function MatchBody({ cfg, d }: { cfg: MatchConfig; d: RoundData }) {
 function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   const r = skinsResult(cfg, d.lite, d.course!, d.scores);
   const initials = (id: string) => d.nameOf(id).slice(0, 2);
+  const teams = cfg.teams && cfg.teams.length >= 2 ? cfg.teams : null;
+  const mark = (h: { winner: string | null; team: number | null }) => (h.team != null ? `B${h.team + 1}` : initials(h.winner!));
   const last = r.seq.filter((h) => h.status !== "pending").pop();
   const nextHole = last ? r.seq[r.seq.indexOf(last) + 1]?.hole : undefined;
   return (
     <>
       <div className="small muted">
-        {money(cfg.stake)} a skin from each player · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        {money(cfg.stake)} a skin from each player{teams ? " in a losing buggy · best ball per buggy" : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
           <span key={h.hole} className={`sk ${h.status}`} title={`Hole ${h.hole}`}>
-            <i>{h.hole}</i>{h.status === "won" ? initials(h.winner!) + (h.value > 1 ? h.value : "") : h.status === "carry" ? "→" : h.status === "dead" ? "×" : ""}
+            <i>{h.hole}</i>{h.status === "won" ? mark(h) + (h.value > 1 ? h.value : "") : h.status === "carry" ? "→" : h.status === "dead" ? "×" : ""}
           </span>
         ))}
       </div>
       {last?.status === "carry" && nextHole && <div className="small"><b>{last.value + 1} skins</b> riding on hole {nextHole}</div>}
       {last?.status === "carry" && !nextHole && <div className="small muted">Last hole tied: {last.value} skin{last.value > 1 ? "s" : ""} go unclaimed.</div>}
       <div className="tbl">
-        {cfg.players.map((id) => (
+        {teams ? teams.map((t, k) => (
+          <div key={k} className="tr">
+            <span className="ellipsis"><b>B{k + 1}</b> {t.map(d.nameOf).join(" & ")}{cfg.net && <span className="small muted"> · {t.map((id) => `${sum(r.strokes[id] || [])}`).join(" & ")} shots</span>}</span>
+            <span className="num">{r.won[t[0]] ?? 0} skins</span>
+          </div>
+        )) : cfg.players.map((id) => (
           <div key={id} className="tr">
             <span className="ellipsis">{d.nameOf(id)}{cfg.net && r.strokes[id] && <span className="small muted"> · {strokeText(r.strokes[id])}</span>}</span>
             <span className="num">{r.won[id] ?? 0} skins</span>
@@ -243,19 +250,20 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
 
 /* ---------------------------------------------------------------- add */
 
-type Kind = "match" | "skins" | "vegas" | "target" | "bonus" | "stableford" | "stroke";
+type Kind = "match" | "skins" | "buggy" | "vegas" | "target" | "bonus" | "stableford" | "stroke";
 
 function AddGame({ d, done }: { d: RoundData; done: () => void }) {
   const [kind, setKind] = useState<Kind>("match");
   return (
     <div className="card stack">
       <div className="seg wrap" role="group" aria-label="Game type">
-        {([["match", "Match play"], ["skins", "Skins"], ["vegas", "Vegas"], ["target", "Target score"], ["bonus", "Birdies"], ["stableford", "Stableford"], ["stroke", "Net medal"]] as const).map(([k, l]) => (
+        {([["match", "Match play"], ["skins", "Skins"], ["buggy", "Buggy skins"], ["vegas", "Vegas"], ["target", "Target score"], ["bonus", "Birdies"], ["stableford", "Stableford"], ["stroke", "Net medal"]] as const).map(([k, l]) => (
           <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>
         ))}
       </div>
       {kind === "match" ? <MatchForm d={d} done={done} />
-        : kind === "skins" ? <SkinsForm d={d} done={done} />
+        : kind === "skins" ? <SkinsForm key="skins" d={d} done={done} />
+        : kind === "buggy" ? <SkinsForm key="buggy" d={d} done={done} buggies />
         : kind === "vegas" ? <VegasForm d={d} done={done} />
         : kind === "target" ? <TargetForm d={d} done={done} />
         : kind === "bonus" ? <BonusForm d={d} done={done} />
@@ -399,8 +407,10 @@ function defaultSel(d: RoundData) {
   return d.players.filter((p) => f == null || p.flight === f).map((p) => p.id);
 }
 
-function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
+function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => void; buggies?: boolean }) {
   const [sel, setSel] = useState<string[]>(() => defaultSel(d));
+  const [buggy, setBuggy] = useState(buggies);
+  const [teamOf, setTeamOf] = useState<Record<string, number>>({});
   const [stake, setStake] = useState("10");
   const [net, setNet] = useState(true);
   const [allow, setAllow] = useState("100");
@@ -411,7 +421,12 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
 
   const chosen = d.players.filter((p) => sel.includes(p.id));
   const low = Math.min(...chosen.map((p) => p.handicap));
-  const base: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry };
+  // Buggies: two players each by default, in the order they're listed; tap to move someone.
+  const nBuggies = Math.max(2, Math.ceil(chosen.length / 2));
+  const buggyOf = (pid: string) => teamOf[pid] ?? Math.min(nBuggies - 1, Math.floor(chosen.findIndex((p) => p.id === pid) / 2));
+  const teams = [...Array(nBuggies).keys()].map((k) => chosen.filter((p) => buggyOf(p.id) === k).map((p) => p.id)).filter((t) => t.length);
+  const teamsOk = !buggy || teams.length >= 2;
+  const base: SkinsConfig = { players: sel, stake: num(stake), net, allowance: num(allow), basis, carryover: carry, teams: buggy ? teams : null };
   const fromHcp = (pid: string) => skinsPlayerStrokes(base, d.lite.find((p) => p.id === pid)!, low);
   const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" && custom[pid] !== "-" ? num(custom[pid]) : fromHcp(pid));
   const bad = (pid: string) => own && !strokesOk(custom[pid]);
@@ -427,7 +442,29 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
   return (
     <>
       <PlayerPicker d={d} sel={sel} setSel={setSel} />
-      <label className="small">$ per skin, from each player <input id="s_stake" className="w70" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>
+      <div className="seg" role="group" aria-label="Who plays for skins">
+        <button aria-pressed={!buggy} onClick={() => setBuggy(false)}>Every player</button>
+        <button aria-pressed={buggy} onClick={() => setBuggy(true)}>Buggy v buggy</button>
+      </div>
+      {buggy && (
+        <div className="stack-s">
+          <div className="tbl">
+            {chosen.map((p) => (
+              <div key={p.id} className="tr frow">
+                <span className="ellipsis">{p.name}</span>
+                <div className="seg" role="group" aria-label={`${p.name}'s buggy`}>
+                  {[...Array(nBuggies).keys()].map((k) => (
+                    <button key={k} aria-pressed={buggyOf(p.id) === k} onClick={() => setTeamOf({ ...Object.fromEntries(chosen.map((c) => [c.id, buggyOf(c.id)])), [p.id]: k })}>Buggy {k + 1}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <span className="small muted">Each buggy's best net score on the hole plays for the skin. Ties carry over if that's on.</span>
+          {!teamsOk && <p className="err">Put players in at least two buggies.</p>}
+        </div>
+      )}
+      <label className="small">{buggy ? "$ per skin, from each player in a losing buggy" : "$ per skin, from each player"} <input id="s_stake" className="w70" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>
       <div className="seg" role="group" aria-label="Gross or net">
         <button aria-pressed={net} onClick={() => setNet(true)}>Net</button>
         <button aria-pressed={!net} onClick={() => setNet(false)}>Gross</button>
@@ -458,7 +495,7 @@ function SkinsForm({ d, done }: { d: RoundData; done: () => void }) {
         </>
       )}
       <label className="check"><input id="s_carry" type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} /> Ties carry over to the next hole</label>
-      <button className="primary" disabled={sel.length < 2 || (net && chosen.some((p) => bad(p.id)))} onClick={save}>Add skins</button>
+      <button className="primary" disabled={sel.length < 2 || !teamsOk || (net && chosen.some((p) => bad(p.id)))} onClick={save}>{buggy ? "Add buggy skins" : "Add skins"}</button>
     </>
   );
 }

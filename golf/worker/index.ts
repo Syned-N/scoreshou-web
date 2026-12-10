@@ -18,7 +18,7 @@ import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } fr
 export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string }
 const scanKey = (env: Env) => (env.ANTHROPIC_API_KEY || env.anthropic_api_key || "").trim();
 
-class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+class HttpError extends Error { constructor(public status: number, msg: string, public detail?: string) { super(msg); } }
 const fail = (status: number, msg: string): never => { throw new HttpError(status, msg); };
 
 const json = (data: unknown, status = 200) =>
@@ -270,7 +270,7 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
     const presetTees = Array.isArray(body.tees) ? body.tees.slice(0, 8) : [];
     const tees = [...presetTees.filter((t: { name?: string }) => t?.name && t.name.toLowerCase() !== (tee || "").toLowerCase()), ...(teeObj ? [teeObj] : [])];
     stmts.push(env.DB.prepare("INSERT INTO courses (id, name, par, si, holes, tees, source, created_by, created_at) VALUES (?,?,?,?,18,?,?,?,?)")
-      .bind(courseId, courseName, JSON.stringify(par), JSON.stringify(si), JSON.stringify(tees), body.source === "scan" ? "scan" : "manual", me.id, now()));
+      .bind(courseId, courseName, JSON.stringify(par), JSON.stringify(si), JSON.stringify(tees), ["scan", "web", "estimated"].includes(body.source) ? body.source : "manual", me.id, now()));
   }
 
   const rid = uuid();
@@ -533,17 +533,17 @@ on("GET", "/api/scan-status", async ({ req, env }) => {
   return { switched_on: !!scanKey(env), key_length: scanKey(env).length, variable_names: names, api };
 });
 
-on("POST", SCAN_PATH, async ({ req, env, body }) => {
-  const me = await auth(req, env);
-  if (!scanKey(env)) fail(503, "Scorecard scan isn't switched on yet. Type the card in for now.");
-  const type = String(body.media_type || ""), data = typeof body.image === "string" ? body.image : "";
-  if (!SCAN_TYPES.has(type) || data.length < 1000 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(400, "Send a photo of the scorecard");
-
+/** Counts one reader call against the daily limit. */
+async function useScan(env: Env, userId: string) {
+  if (!scanKey(env)) fail(503, "Scorecard reading isn't switched on yet. Type the card in for now.");
   const since = new Date(Date.now() - 86_400_000).toISOString();
-  const used = await env.DB.prepare("SELECT count(*) AS n FROM scans WHERE user_id = ? AND created_at > ?").bind(me.id, since).first<{ n: number }>();
-  if ((used?.n ?? 0) >= SCANS_PER_DAY) fail(429, "That's a lot of scans today. Type the card in, or try again tomorrow.");
-  await env.DB.prepare("INSERT INTO scans (id, user_id, created_at) VALUES (?,?,?)").bind(uuid(), me.id, now()).run();
+  const used = await env.DB.prepare("SELECT count(*) AS n FROM scans WHERE user_id = ? AND created_at > ?").bind(userId, since).first<{ n: number }>();
+  if ((used?.n ?? 0) >= SCANS_PER_DAY) fail(429, "That's a lot of scorecards today. Type the card in, or try again tomorrow.");
+  await env.DB.prepare("INSERT INTO scans (id, user_id, created_at) VALUES (?,?,?)").bind(uuid(), userId, now()).run();
+}
 
+/** Sends a photo, PDF or page text to the reader; returns what it read, or null if it found no scorecard. */
+async function readCard(env: Env, source: unknown, prompt: string): Promise<RawCard | null> {
   let res: Response;
   try {
     res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -551,20 +551,17 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
       headers: { "x-api-key": scanKey(env), "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: env.SCAN_MODEL || "claude-sonnet-5-5",
-        max_tokens: 2000,
+        max_tokens: 2500,
         tools: [SCORECARD_TOOL],
         tool_choice: { type: "auto" }, // newer models refuse a forced tool; the prompt asks for it
-        messages: [{ role: "user", content: [
-          { type: "image", source: { type: "base64", media_type: type, data } },
-          { type: "text", text: SCORECARD_PROMPT },
-        ] }],
+        messages: [{ role: "user", content: [source, { type: "text", text: prompt }] }],
       }),
     });
-  } catch (e) { console.error("scan fetch", e); return fail(500, "Couldn't reach the scorecard reader. Try again, or type the card in."); }
+  } catch (e) { console.error("reader fetch", e); return fail(500, "Couldn't reach the scorecard reader. Try again, or type the card in."); }
   if (!res.ok) {
     const detail = (await res.text().catch(() => "")).slice(0, 500);
-    console.error("scan", res.status, detail);
-    return json({ error: "The scorecard reader is busy. Try again in a minute, or type the card in.", detail: `${res.status} ${detail}` }, 500);
+    console.error("reader", res.status, detail);
+    throw new HttpError(500, "The scorecard reader is busy. Try again in a minute, or type the card in.", `${res.status} ${detail}`);
   }
   const out = await res.json() as { content?: { type: string; name?: string; input?: RawCard; text?: string }[] };
   let raw = out.content?.find((c) => c.type === "tool_use" && c.name === SCORECARD_TOOL.name)?.input;
@@ -572,12 +569,112 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
     const text = (out.content || []).map((c) => c.text || "").join("\n");
     const m = text.match(/\{[\s\S]*\}/);
     if (m) { try { raw = JSON.parse(m[0]) as RawCard; } catch { /* not JSON */ } }
-    if (!raw) console.error("scan: no tool call", text.slice(0, 300));
+    if (!raw) console.error("reader: no tool call", text.slice(0, 300));
   }
   const read = Array.isArray(raw?.par) ? raw!.par!.filter((v) => v != null).length : 0;
-  if (!raw || read < (Number(raw.holes) === 9 ? 5 : 9))
-    fail(422, "Couldn't read a scorecard in that photo. Lay the card flat in good light with the par and index rows in frame.");
+  return raw && read >= (Number(raw.holes) === 9 ? 5 : 9) ? raw : null;
+}
+
+on("POST", SCAN_PATH, async ({ req, env, body }) => {
+  const me = await auth(req, env);
+  const type = String(body.media_type || ""), data = typeof body.image === "string" ? body.image : "";
+  if (!SCAN_TYPES.has(type) || data.length < 1000 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(400, "Send a photo of the scorecard");
+  await useScan(env, me.id);
+  const raw = await readCard(env, { type: "image", source: { type: "base64", media_type: type, data } }, SCORECARD_PROMPT);
+  if (!raw) fail(422, "Couldn't read a scorecard in that photo. Lay the card flat in good light with the par and index rows in frame.");
   return normaliseScorecard(raw!);
+});
+
+// --- scorecard from a club's web page, PDF or image link. Only the one address the organiser pastes is fetched
+// (plus, at most, one scorecard link found on that page).
+const IMPORT_PATH = "/api/import-card";
+const FETCH_LIMIT = 4_500_000; // bytes; the reader takes images and PDFs up to about 5 MB
+const PAGE_PROMPT = "Below is the text of a golf club's web page. Find the scorecard for the course named or implied, and record exactly what is printed by calling the record_scorecard tool (always call it). " +
+  "Use null for anything not on the page; never fill values from memory or guess. If there is no scorecard, leave par empty and say so in unreadable.";
+
+function safeUrl(text: unknown): URL | null {
+  try {
+    const u = new URL(String(text || "").trim());
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^[\d.]+$/.test(h) || h.includes(":")) return null;
+    return u;
+  } catch { return null; }
+}
+
+async function fetchCapped(u: URL): Promise<{ type: string; bytes: Uint8Array; url: URL }> {
+  let res: Response;
+  try {
+    res = await fetch(u.toString(), { redirect: "follow", headers: { "user-agent": "GolfShou scorecard import (+https://golfshou.com)", accept: "text/html,application/pdf,image/*;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(12_000) });
+  } catch { return fail(422, "Couldn't open that link. Check it opens in your browser, or scan the card instead."); }
+  if (!res.ok) fail(422, `The club's site answered ${res.status}. Check the link, or scan the card instead.`);
+  const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const reader = res.body?.getReader();
+  const chunks: Uint8Array[] = []; let size = 0;
+  if (reader) for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > FETCH_LIMIT) { await reader.cancel(); fail(413, "That file is too large to read. Screenshot the scorecard and scan the screenshot instead."); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size); let o = 0;
+  chunks.forEach((c) => { bytes.set(c, o); o += c.length; });
+  return { type, bytes, url: new URL(res.url || u.toString()) };
+}
+
+const b64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+
+function pageText(html: string): string {
+  return html
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(td|th)>/gi, " | ").replace(/<\/(tr|p|div|li|h\d)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 60_000);
+}
+
+/** A link on the page that looks like the scorecard itself (PDF or image), if any. */
+function scorecardLink(html: string, base: URL): URL | null {
+  const re = /(?:href|src)\s*=\s*["']([^"']+)["']/gi;
+  let m: RegExpExecArray | null, best: URL | null = null;
+  while ((m = re.exec(html))) {
+    if (!/score.?card|scorecard|card/i.test(m[1]) || !/\.(pdf|jpe?g|png|webp)(\?|$)/i.test(m[1])) continue;
+    const u = safeUrl(new URL(m[1], base).toString());
+    if (u) { best = u; if (/score.?card/i.test(m[1])) break; }
+  }
+  return best;
+}
+
+async function readFetched(env: Env, f: { type: string; bytes: Uint8Array }, prompt: string): Promise<RawCard | null> {
+  if (f.type === "application/pdf") return readCard(env, { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(f.bytes) } }, prompt);
+  if (SCAN_TYPES.has(f.type)) return readCard(env, { type: "image", source: { type: "base64", media_type: f.type, data: b64(f.bytes) } }, prompt);
+  return null;
+}
+
+on("POST", IMPORT_PATH, async ({ req, env, body }) => {
+  const me = await auth(req, env);
+  const u = safeUrl(body.url);
+  if (!u) fail(400, "Paste the full link to the club's scorecard page, starting with https://");
+  await useScan(env, me.id);
+  const first = await fetchCapped(u!);
+  const prompt = `${SCORECARD_PROMPT} This scorecard came from ${first.url.hostname}.`;
+  let raw: RawCard | null = null;
+  if (first.type === "text/html" || first.type === "application/xhtml+xml" || first.type === "text/plain") {
+    const html = new TextDecoder().decode(first.bytes);
+    const text = pageText(html);
+    if ((text.match(/\b[3-5]\b/g) || []).length >= 18) raw = await readCard(env, { type: "text", text: `Page: ${first.url}\n\n${text}` }, PAGE_PROMPT);
+    if (!raw) {
+      const link = scorecardLink(html, first.url);
+      if (link) raw = await readFetched(env, await fetchCapped(link), prompt);
+    }
+  } else {
+    raw = await readFetched(env, first, prompt);
+  }
+  if (!raw) fail(422, "Couldn't find a scorecard at that link. Try the link to the scorecard PDF or image itself, or scan a photo of the card.");
+  const card = normaliseScorecard(raw!);
+  card.warnings.unshift(`Read from ${first.url.hostname}. Check it against the card at the course.`);
+  if (card.confidence === "high") card.confidence = "medium";
+  return card;
 });
 
 /* ------------------------------------------------------------------ entry */
@@ -603,7 +700,7 @@ export default {
       }
       return json({ error: "Not found" }, 404);
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError) return json(e.detail ? { error: e.message, detail: e.detail } : { error: e.message }, e.status);
       console.error(e);
       return json({ error: "Something went wrong on the server. Try again." }, 500);
     }

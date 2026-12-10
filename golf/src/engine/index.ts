@@ -162,9 +162,18 @@ export interface SkinsConfig {
   basis: "full" | "low";
   carryover: boolean;
   custom?: Record<string, number> | null; // strokes over 18 agreed by the group, per player (overrides handicaps)
+  /** Buggy v buggy: each team's best net ball plays for the skin. null = every player for themselves. */
+  teams?: string[][] | null;
 }
 
-export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; value: number }
+/** winner = the winning player, or the first player of the winning team; team = its index in cfg.teams. */
+export interface SkinHole { hole: number; status: "won" | "carry" | "dead" | "pending"; winner: string | null; team: number | null; value: number }
+
+/** The sides competing for skins: teams when set (at least two non-empty), otherwise one side per player. */
+export function skinsSides(cfg: SkinsConfig, ids: string[] = cfg.players): string[][] {
+  const teams = (cfg.teams || []).map((t) => t.filter((id) => ids.includes(id))).filter((t) => t.length);
+  return teams.length >= 2 ? teams : ids.map((id) => [id]);
+}
 
 export function skinsStrokes(cfg: SkinsConfig, players: PlayerLite[], si: number[]): Record<string, number[]> {
   const ps = cfg.players.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
@@ -185,28 +194,32 @@ export function skinsPlayerStrokes(cfg: SkinsConfig, p: PlayerLite, low: number)
 export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores) {
   const strokes = skinsStrokes(cfg, players, course.si);
   const ids = cfg.players.filter((id) => strokes[id]);
+  const sides = skinsSides(cfg, ids);
+  const teamMode = sides.some((t) => t.length > 1);
   const seq: SkinHole[] = []; // in playing order
   const won: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
   let carry = 0, blocked = false;
   const holes = { push: (h: SkinHole) => seq.push(h) };
   for (const i of playOrder(course)) {
-    const nets = ids.map((id) => { const g = gross(scores, id, i); return g == null ? null : g - strokes[id][i]; });
-    if (blocked || ids.length < 2 || nets.some((n) => n == null)) {
+    const net = (id: string) => { const g = gross(scores, id, i); return g == null ? null : g - strokes[id][i]; };
+    const nets = sides.map((t) => t.map(net));
+    if (blocked || sides.length < 2 || nets.some((t) => t.some((n) => n == null))) {
       blocked = true;
-      holes.push({ hole: i + 1, status: "pending", winner: null, value: carry + 1 });
+      holes.push({ hole: i + 1, status: "pending", winner: null, team: null, value: carry + 1 });
       continue;
     }
-    const best = Math.min(...(nets as number[]));
-    const at = ids.filter((_, k) => nets[k] === best);
+    const sideBest = nets.map((t) => Math.min(...(t as number[])));
+    const best = Math.min(...sideBest);
+    const at = sides.map((_, k) => k).filter((k) => sideBest[k] === best);
     if (at.length === 1) {
-      won[at[0]] += carry + 1;
-      holes.push({ hole: i + 1, status: "won", winner: at[0], value: carry + 1 });
+      sides[at[0]].forEach((id) => { won[id] += carry + 1; });
+      holes.push({ hole: i + 1, status: "won", winner: sides[at[0]][0], team: teamMode ? at[0] : null, value: carry + 1 });
       carry = 0;
     } else if (cfg.carryover) {
       carry++;
-      holes.push({ hole: i + 1, status: "carry", winner: null, value: carry });
+      holes.push({ hole: i + 1, status: "carry", winner: null, team: null, value: carry });
     } else {
-      holes.push({ hole: i + 1, status: "dead", winner: null, value: 1 });
+      holes.push({ hole: i + 1, status: "dead", winner: null, team: null, value: 1 });
     }
   }
   const byHole = [...seq].sort((a, b) => a.hole - b.hole);
@@ -215,11 +228,14 @@ export function skinsResult(cfg: SkinsConfig, players: PlayerLite[], course: Cou
 
 export function skinsFlows(cfg: SkinsConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
   const { holes } = skinsResult(cfg, players, course, scores);
+  const sides = skinsSides(cfg);
   const flows: Flow[] = [];
   holes.forEach((h) => {
     if (h.status !== "won" || !h.winner || !cfg.stake) return;
-    cfg.players.forEach((id) => {
-      if (id !== h.winner) flows.push({ from: id, to: h.winner!, amount: cfg.stake * h.value, decided: true, label: `${label} · hole ${h.hole}` });
+    // Each player on a losing side pays the stake per skin, shared among the winning side's players.
+    const winners = sides.find((t) => t.includes(h.winner!)) || [h.winner];
+    sides.flat().filter((id) => !winners.includes(id)).forEach((id) => {
+      winners.forEach((w) => flows.push({ from: id, to: w, amount: (cfg.stake * h.value) / winners.length, decided: true, label: `${label} · hole ${h.hole}` }));
     });
   });
   return flows;
@@ -488,7 +504,7 @@ export type GameRow =
 export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
   switch (g.type) {
     case "match": return `${nameOf(g.config.giver)} v ${nameOf(g.config.receiver)}`;
-    case "skins": return `Skins (${g.config.players.length})`;
+    case "skins": return g.config.teams && g.config.teams.length >= 2 ? `Buggy skins (${g.config.teams.map((t) => t.map(nameOf).join(" & ")).join(" v ")})` : `Skins (${g.config.players.length})`;
     case "stableford": return `Stableford (${g.config.players.length})`;
     case "stroke": return `Net medal (${g.config.players.length})`;
     case "bonus": return `Birdies (${g.config.players.length})`;

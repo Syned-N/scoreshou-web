@@ -10,6 +10,8 @@ export interface ScannedCourse {
   si: number[];         // always 18 entries
   tees: TeeInfo[];
   ladies: { par: number[] | null; si: number[] | null };
+  lengths: number[] | null; // per hole, from the longest tee; used to estimate SI when the card has none
+  siEstimated: boolean;
   confidence: "high" | "medium" | "low";
   warnings: string[];
 }
@@ -21,6 +23,7 @@ export interface RawCard {
   par?: (number | null)[] | null;
   stroke_index?: (number | null)[] | null;
   printed_total_par?: number | null;
+  hole_lengths?: (number | null)[] | null;
   ladies_par?: (number | null)[] | null;
   ladies_stroke_index?: (number | null)[] | null;
   tees?: { name?: string | null; course_rating?: number | null; slope?: number | null; length?: number | null }[] | null;
@@ -39,6 +42,7 @@ export const SCORECARD_TOOL = {
       par: { type: "array", items: { type: ["integer", "null"] }, description: "Men's par for each hole in hole order. null where unreadable." },
       stroke_index: { type: "array", items: { type: ["integer", "null"] }, description: "Men's stroke index for each hole in hole order. The row may be labelled Handicap, HCP, Index, S.I. or Stroke. null where unreadable." },
       printed_total_par: { type: ["integer", "null"], description: "Total par printed on the card (the TOT/TOTAL column), if any." },
+      hole_lengths: { type: ["array", "null"], items: { type: ["integer", "null"] }, description: "Length of each hole from the longest (back) tee row, in hole order. null if no per-hole lengths are printed." },
       ladies_par: { type: ["array", "null"], items: { type: ["integer", "null"] }, description: "Ladies' par row if printed separately, else null." },
       ladies_stroke_index: { type: ["array", "null"], items: { type: ["integer", "null"] }, description: "Ladies' stroke index row if printed separately, else null." },
       tees: {
@@ -76,6 +80,34 @@ const ints = (a: unknown, n: number, lo: number, hi: number): (number | null)[] 
   });
 };
 
+/**
+ * Estimated stroke index for a card that doesn't print one. Holes are ranked by difficulty:
+ * length against the course's average for that par (par 4s weighted hardest, par 3s easiest),
+ * or by par alone without lengths. As most clubs do, odd indexes go to the harder nine and even to the other.
+ */
+export function estimateSi(par: number[], lengths?: (number | null)[] | null): number[] {
+  const n = par.length;
+  const weight = (p: number) => (p === 3 ? 0.88 : p === 5 ? 0.96 : 1);
+  const lens = lengths && lengths.length === n && lengths.filter((v) => v && v > 50).length >= n - 2 ? lengths : null;
+  const avg: Record<number, number> = {};
+  if (lens) {
+    [3, 4, 5, 6].forEach((p) => {
+      const ls = par.map((q, i) => (q === p ? lens[i] : null)).filter((v): v is number => !!v && v > 50);
+      if (ls.length) avg[p] = ls.reduce((a, b) => a + b, 0) / ls.length;
+    });
+  }
+  const diff = par.map((p, i) => weight(p) * (lens && lens[i] && avg[p] ? (lens[i] as number) / avg[p] : 1) - i * 1e-6);
+  if (n !== 18) return [...diff.keys()].sort((a, b) => diff[b] - diff[a]).reduce((si, h, r) => { si[h] = r + 1; return si; }, Array(n).fill(0));
+  const nine = (k: 0 | 1) => [...Array(9).keys()].map((j) => j + k * 9);
+  const sumNine = (k: 0 | 1) => nine(k).reduce((a, i) => a + diff[i], 0);
+  const oddNine: 0 | 1 = sumNine(0) >= sumNine(1) ? 0 : 1;
+  const si = Array(18).fill(0);
+  ([0, 1] as const).forEach((k) => {
+    nine(k).sort((a, b) => diff[b] - diff[a]).forEach((h, r) => { si[h] = k === oddNine ? r * 2 + 1 : r * 2 + 2; });
+  });
+  return si;
+}
+
 /** Validate and fill in a raw reading. Missing values default to par 4 and the next unused SI, with warnings. */
 export function normaliseScorecard(raw: RawCard): ScannedCourse {
   const warnings: string[] = [];
@@ -94,8 +126,16 @@ export function normaliseScorecard(raw: RawCard): ScannedCourse {
     si = si.map((v) => (v != null && dupes.has(v) ? null : v));
     dupes.forEach((d) => seen.delete(d));
   }
+  const lens = ints(raw.hole_lengths, holes, 50, 800);
+  const lengths = lens.filter((v) => v != null).length >= holes - 2 ? lens.map((v) => v ?? 0) : null;
   const missingSi = si.map((v, i) => (v == null ? i + 1 : 0)).filter(Boolean);
-  if (missingSi.length) {
+  let siEstimated = false;
+  if (missingSi.length > holes / 2) {
+    // The card has no usable stroke index: estimate the lot rather than fill placeholders.
+    si = estimateSi(par as number[], lengths);
+    siEstimated = true;
+    warnings.push(`This card doesn't show stroke index, so SI is estimated from ${lengths ? "hole lengths and par" : "par only"}. Agree it with your group before you tee off, or ask the caddie or starter and type it in.`);
+  } else if (missingSi.length) {
     const free = Array.from({ length: holes }, (_, k) => k + 1).filter((k) => !seen.has(k));
     let f = 0;
     si = si.map((v) => v ?? free[f++]);
@@ -135,6 +175,8 @@ export function normaliseScorecard(raw: RawCard): ScannedCourse {
     name: (raw.course_name || "").toString().trim().slice(0, 80),
     holes, par: par18, si: si18, tees,
     ladies: { par: ladiesPar, si: ladiesSi },
+    lengths: lengths && holes === 9 ? [...lengths, ...lengths] : lengths,
+    siEstimated,
     confidence: warnings.length && conf === "high" ? "medium" : conf,
     warnings,
   };

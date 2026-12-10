@@ -4,7 +4,7 @@ import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { BLANK, PRESETS, siValid } from "../lib/courses";
 import { TopBar } from "../App";
-import type { ScannedCourse, TeeInfo } from "../engine/scorecard";
+import { estimateSi, type ScannedCourse, type TeeInfo } from "../engine/scorecard";
 import { shrinkPhoto } from "../lib/photo";
 
 interface Guest { name: string; handicap: number; flight: number }
@@ -17,10 +17,19 @@ export function parseGuests(text: string): Guest[] {
 }
 
 interface LibCourse { id: string; name: string; par: number[]; si: number[]; holes: number; tees: TeeInfo[]; source: string; uses: number }
-interface Draft { name: string; par: number[]; si: number[]; holes: number; tees: TeeInfo[]; source: "scan" | "manual"; libraryId: string | null; warnings: string[]; confidence?: string }
+type Source = "scan" | "manual" | "web";
+interface Draft {
+  name: string; par: number[]; si: number[]; holes: number; tees: TeeInfo[]; source: Source; libraryId: string | null;
+  warnings: string[]; confidence?: string; lengths: number[] | null; siEstimated: boolean;
+}
 
-const draftFrom = (c: { name: string; par: number[]; si: number[]; holes?: number; tees?: TeeInfo[] }, source: "scan" | "manual", libraryId: string | null, warnings: string[] = [], confidence?: string): Draft =>
-  ({ name: c.name, par: [...c.par], si: [...c.si], holes: c.holes ?? 18, tees: c.tees ?? [], source, libraryId, warnings, confidence });
+const draftFrom = (c: { name: string; par: number[]; si: number[]; holes?: number; tees?: TeeInfo[]; lengths?: number[] | null; siEstimated?: boolean },
+  source: Source, libraryId: string | null, warnings: string[] = [], confidence?: string): Draft =>
+  ({ name: c.name, par: [...c.par], si: [...c.si], holes: c.holes ?? 18, tees: c.tees ?? [], source, libraryId, warnings, confidence,
+     lengths: c.lengths ? [...c.lengths] : null, siEstimated: !!c.siEstimated });
+
+const fromScan = (c: ScannedCourse, fallbackName: string, knownTees: TeeInfo[], source: Source) =>
+  draftFrom({ name: c.name || fallbackName, par: c.par, si: c.si, holes: c.holes, tees: c.tees.length ? c.tees : knownTees, lengths: c.lengths, siEstimated: c.siEstimated }, source, null, c.warnings, c.confidence);
 
 export default function NewRound() {
   const { profile, toast } = useSession();
@@ -39,6 +48,8 @@ export default function NewRound() {
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [webOpen, setWebOpen] = useState(false);
+  const [webUrl, setWebUrl] = useState("");
 
   // Shared course library, most-played first.
   useEffect(() => {
@@ -71,9 +82,28 @@ export default function NewRound() {
       const p = await shrinkPhoto(file);
       setPhoto((old) => { if (old) URL.revokeObjectURL(old); return p.url; });
       const c = await api<ScannedCourse>("POST", "/scan-card", { image: p.data, media_type: p.media_type });
-      const known = (lib || []).find((l) => c.name && l.name.toLowerCase() === c.name.toLowerCase());
-      pickCourse(draftFrom({ name: c.name || query.trim(), par: c.par, si: c.si, holes: c.holes, tees: c.tees.length ? c.tees : known?.tees ?? [] }, "scan", null, c.warnings, c.confidence));
+      pickCourse(fromScan(c, query.trim(), knownTees(c.name), "scan"));
     } catch (e) { toast(errMsg(e)); } finally { setScanning(false); }
+  }
+  const knownTees = (n: string) => (lib || []).find((l) => n && l.name.toLowerCase() === n.toLowerCase())?.tees ?? [];
+  async function importWeb() {
+    if (!webUrl.trim()) return;
+    setScanning(true);
+    try {
+      const url = /^https?:\/\//i.test(webUrl.trim()) ? webUrl.trim() : `https://${webUrl.trim()}`;
+      const c = await api<ScannedCourse>("POST", "/import-card", { url });
+      pickCourse(fromScan(c, query.trim(), knownTees(c.name), "web"));
+      setWebOpen(false);
+    } catch (e) { toast(errMsg(e)); } finally { setScanning(false); }
+  }
+  function estimate() {
+    setCourse((c) => {
+      if (!c) return c;
+      const lens = c.lengths && c.lengths.filter((v) => v > 50).length >= 16 ? c.lengths : null;
+      const note = `SI is estimated from ${lens ? "hole lengths and par" : "par only"}. Agree it with your group before you tee off, or ask the caddie or starter and type it in.`;
+      return { ...c, si: estimateSi(c.par, lens), siEstimated: true, lengths: c.lengths ?? Array(18).fill(0),
+        warnings: [...c.warnings.filter((w) => !/stroke index|SI is estimated/i.test(w)), note] };
+    });
   }
   function changeCourse() {
     setCourse(null);
@@ -91,16 +121,21 @@ export default function NewRound() {
     try {
       const r = await api<{ id: string }>("POST", "/rounds", {
         name: name.trim(), played_on: date, course_name: course.name.trim(), par: course.par, si: course.si,
-        tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.source,
+        tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.siEstimated ? "estimated" : course.source,
         my_flight: myFlight, guests: list, start_hole: start,
       });
       nav(`/r/${r.id}?tab=players`, { replace: true });
     } catch (e) { toast(errMsg(e)); } finally { setBusy(false); }
   }
 
-  const setHole = (k: "par" | "si", i: number, v: string) => {
+  const setHole = (k: "par" | "si" | "lengths", i: number, v: string) => {
     const n = parseInt(v);
-    setCourse((c) => { if (!c) return c; const arr = [...c[k]]; arr[i] = isNaN(n) ? 0 : n; return { ...c, [k]: arr }; });
+    setCourse((c) => {
+      if (!c) return c;
+      const arr = [...(c[k] ?? Array(18).fill(0))]; arr[i] = isNaN(n) ? 0 : n;
+      // Typing an index yourself means it's no longer an estimate.
+      return { ...c, [k]: arr, ...(k === "si" ? { siEstimated: false } : {}) };
+    });
   };
 
   return (
@@ -129,7 +164,7 @@ export default function NewRound() {
                 <button key={c.id} className="list-item" onClick={() => pickCourse(draftFrom(c, "manual", c.id))}>
                   <span className="grow min0" style={{ textAlign: "left" }}>
                     <b className="ellipsis">{c.name}</b>
-                    <span className="small muted">Par {c.par.reduce((a, b) => a + b, 0)} · {c.tees.length ? `${c.tees.length} tee${c.tees.length > 1 ? "s" : ""}` : "no tee ratings yet"}</span>
+                    <span className="small muted">Par {c.par.reduce((a, b) => a + b, 0)} · {c.tees.length ? `${c.tees.length} tee${c.tees.length > 1 ? "s" : ""}` : "no tee ratings yet"}{c.source === "estimated" ? " · SI estimated" : c.source === "web" ? " · from club website" : ""}</span>
                   </span>
                   <span className={`pill ${c.uses >= 3 ? "good" : ""}`}>{c.uses ? `${c.uses} round${c.uses > 1 ? "s" : ""}` : "New"}</span>
                 </button>
@@ -146,6 +181,19 @@ export default function NewRound() {
               <input type="file" accept="image/*" hidden disabled={scanning} onChange={(e) => { scan(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             {scanning ? <p className="small muted">Takes about 10 seconds.</p> : <p className="small muted">Lay the card flat in good light so the par and index rows are sharp.</p>}
+            {!webOpen ? (
+              <button className="ghost" disabled={scanning} onClick={() => setWebOpen(true)}>From the club's website</button>
+            ) : (
+              <form className="stack-s" onSubmit={(e) => { e.preventDefault(); importWeb(); }}>
+                <label className="lbl" htmlFor="weburl">Link to the club's scorecard page, PDF or image</label>
+                <input id="weburl" inputMode="url" autoCapitalize="off" autoCorrect="off" value={webUrl} onChange={(e) => setWebUrl(e.target.value)} placeholder="https://club.com.sg/scorecard" />
+                <div className="row gap">
+                  <button className="primary grow" disabled={scanning || !webUrl.trim()}>{scanning ? "Reading…" : "Read scorecard"}</button>
+                  <button type="button" className="ghost" onClick={() => setWebOpen(false)}>Cancel</button>
+                </div>
+                <p className="small muted">Search “[club name] scorecard”, open the result, then copy its link here.</p>
+              </form>
+            )}
             <button className="ghost" onClick={() => pickCourse(draftFrom({ ...BLANK, name: query.trim() }, "manual", null))}>Type the card in</button>
           </div>
         ) : (
@@ -153,6 +201,8 @@ export default function NewRound() {
             <div className="row between">
               <span className="row gap-s">
                 {course.source === "scan" && <span className={`pill ${course.warnings.length ? "gold" : "good"}`}>{course.warnings.length ? "Scanned · check" : "Scanned"}</span>}
+                {course.source === "web" && <span className="pill gold">From website · check</span>}
+                {course.siEstimated && <span className="pill gold">SI estimated</span>}
                 {course.libraryId && <span className="pill good">From library</span>}
               </span>
               <button className="ghost small" onClick={changeCourse}>Change course</button>
@@ -178,10 +228,15 @@ export default function NewRound() {
                 <tbody>
                   <tr><td className="sticky">Par</td>{course.par.map((v, i) => <td key={i}><input id={`par${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("par", i, e.target.value)} /></td>)}</tr>
                   <tr><td className="sticky">SI</td>{course.si.map((v, i) => <td key={i}><input id={`si${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("si", i, e.target.value)} /></td>)}</tr>
+                  {course.lengths && <tr><td className="sticky">Length</td>{course.lengths.map((v, i) => <td key={i}><input id={`len${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("lengths", i, e.target.value)} /></td>)}</tr>}
                 </tbody>
               </table>
             </div>
             <p className="small">Par {course.par.reduce((a, b) => a + b, 0)}{!siValid(course.si) && <span className="err"> · SI must use each number 1–18 once</span>}</p>
+            <div className="row gap wrap">
+              <button className="ghost small" onClick={estimate}>{course.siEstimated ? "Re-estimate SI" : "No SI on the card? Estimate it"}</button>
+              {course.siEstimated && <span className="small muted">{course.lengths && course.lengths.filter((v) => v > 50).length >= 16 ? "Uses the hole lengths above." : "Type each hole's length in the Length row, then re-estimate for a closer result."}</span>}
+            </div>
             {course.tees.length > 0 && (
               <div className="stack-s">
                 <span className="lbl">Which tees are you playing?</span>

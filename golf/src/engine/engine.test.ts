@@ -89,6 +89,24 @@ describe("skins", () => {
     expect(r.won.A).toBe(5);
     expect(r.holes[5].status).toBe("pending");
   });
+  describe("buggy v buggy", () => {
+    const four = [...players, { id: "D", name: "D", handicap: 0 }];
+    const tcfg = { players: ["A", "B", "C", "D"], stake: 10, net: false, allowance: 100, basis: "full" as const, carryover: true, teams: [["A", "B"], ["C", "D"]] };
+    it("plays each buggy's best ball and splits what the losers pay", () => {
+      const s: Scores = { A: fill(5), B: fill(4), C: fill(4), D: fill(6) };
+      s.B = [...s.B]; s.B[1] = 3; // hole 2: buggy AB best ball 3 beats CD's 4; hole 1 tied 4-4 carries
+      const r = skinsResult(tcfg, four, course, s);
+      expect(r.holes[0].status).toBe("carry");
+      expect(r.holes[1]).toMatchObject({ status: "won", team: 0, value: 2 });
+      expect(r.won.A).toBe(2); expect(r.won.B).toBe(2); expect(r.won.C).toBe(0);
+      const net = netBalances(skinsFlows(tcfg, four, course, s, "Skins"), ["A", "B", "C", "D"], true);
+      expect(net).toEqual({ A: 20, B: 20, C: -20, D: -20 }); // 2 skins x $10 from each loser
+    });
+    it("falls back to every player for themselves without two teams", () => {
+      const r = skinsResult({ ...tcfg, teams: [["A", "B", "C", "D"]] }, four, course, { A: fill(3), B: fill(4), C: fill(4), D: fill(4) });
+      expect(r.holes[0]).toMatchObject({ winner: "A", team: null });
+    });
+  });
 });
 
 describe("pot games", () => {
