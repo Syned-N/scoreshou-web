@@ -4,6 +4,7 @@ import type { RoundData } from "./RoundPage";
 import { api, errMsg } from "../lib/api";
 import { gameFlows, gameLabel, minimiseTransfers, netBalances, type Flow, type Transfer } from "../engine";
 import { prizeLine } from "./GamesTab";
+import { drawResultCard } from "../lib/resultCard";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
 import Avatar from "../lib/Avatar";
 
@@ -51,14 +52,32 @@ export default function SettleTab({ d }: { d: RoundData }) {
   }).filter((x) => x.v !== 0) : [];
   const prizes = d.games.filter((g) => g.config.prize);
 
+  const [sharing, setSharing] = useState(false);
+  const summary = () => [`${d.round!.name} · ${d.round!.course_name}`, ...rows.map((p) => `${p.name}: ${signed(netOf(p.id)) || "$0"}`),
+    ...prizes.map((g) => prizeLine(g, d)), "", "golfshou.com"].join("\n");
+
+  /** Sends the result card as a picture; saves it to the phone where sharing a picture isn't possible. */
   async function share() {
-    const lines = [`${d.round!.name} · ${d.round!.course_name}`, ...rows.map((p) => `${p.name}: ${signed(netOf(p.id)) || "$0"}`),
-      ...prizes.map((g) => prizeLine(g, d)), "", "golfshou.com"];
-    const text = lines.join("\n");
+    setSharing(true);
     try {
-      if (navigator.share) await navigator.share({ text });
-      else { await navigator.clipboard.writeText(text); d.toast("Result copied. Paste it in your group chat."); }
-    } catch { /* closed the share sheet */ }
+      const blob = await drawResultCard({
+        round: d.round!.name, course: d.round!.course_name, players: d.players.length, final: !live,
+        date: new Date(d.round!.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+        rows: rows.map((p) => ({ name: p.name, net: netOf(p.id) })),
+        notes: prizes.map((g) => prizeLine(g, d)).filter(Boolean),
+      });
+      const file = new File([blob], "golfshou-result.png", { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      d.toast("Picture saved. Send it to your group chat.");
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") d.toast(errMsg(e));
+    } finally { setSharing(false); }
+  }
+  async function copyText() {
+    try { await navigator.clipboard.writeText(summary()); d.toast("Result copied as text."); } catch { d.toast("Couldn't copy on this phone."); }
   }
 
   return (
@@ -127,7 +146,10 @@ export default function SettleTab({ d }: { d: RoundData }) {
         </div>
       )}
 
-      <button className="ghost" onClick={share}>Share the result</button>
+      <div className="row gap">
+        <button className="solid grow" disabled={sharing} onClick={share}>{sharing ? "Making the picture…" : "Share the result card"}</button>
+        <button className="ghost" onClick={copyText}>Copy as text</button>
+      </div>
 
       {live && d.isOwner && (
         <div className="card stack">
