@@ -592,7 +592,8 @@ export default {
           if (text.length > (url.pathname === SCAN_PATH ? 6_000_000 : 200_000)) fail(413, "Request too large");
           try { body = text ? JSON.parse(text) : {}; } catch { fail(400, "Bad JSON"); }
         }
-        return json(await h({ req, env, params: m.slice(1).map(decodeURIComponent), body, url }));
+        const out = await h({ req, env, params: m.slice(1).map(decodeURIComponent), body, url });
+        return out instanceof Response ? out : json(out);
       }
       return json({ error: "Not found" }, 404);
     } catch (e) {
