@@ -18,6 +18,12 @@ export type RoundData = ReturnType<typeof useRound> & {
 };
 
 const TABS = [["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Settle"]] as const;
+const ICONS = {
+  players: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.500-4 4.500-6 8-6s6.500 2 8 6" /></>,
+  games: <><path d="M6 21V4" /><path d="M6 4l11 4-11 4" /></>,
+  score: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 10h16M10 4v16" /></>,
+  settle: <path d="M4 8h14l-4-4M20 16H6l4 4" />,
+};
 
 export default function RoundPage() {
   const { id = "" } = useParams();
@@ -57,18 +63,22 @@ export default function RoundPage() {
         right={<span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
       >
         <div className="subline small muted ellipsis">{r.course_name}{r.tee_name ? ` · ${r.tee_name} tees` : ""} · Par {r.par.reduce((a, b) => a + b, 0)} · {R.players.length} players · {R.games.length} games</div>
-        <nav className="tabs" aria-label="Round sections">
-          {TABS.map(([k, label]) => (
-            <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { setSp({ tab: k }, { replace: true }); window.scrollTo(0, 0); }}>{label}</button>
-          ))}
-        </nav>
       </TopBar>
-      <main className="page">
+      <main className="page in-round">
         {tab === "score" && <ScoreTab d={data} />}
         {tab === "games" && <GamesTab d={data} />}
         {tab === "settle" && <SettleTab d={data} />}
         {tab === "players" && <PlayersTab d={data} />}
       </main>
+      <nav className="tabbar" aria-label="Round sections">
+        <div className="tabbar-in">
+          {TABS.map(([k, label]) => (
+            <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { setSp({ tab: k }, { replace: true }); window.scrollTo(0, 0); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[k]}</svg>{label}
+            </button>
+          ))}
+        </div>
+      </nav>
     </>
   );
 }

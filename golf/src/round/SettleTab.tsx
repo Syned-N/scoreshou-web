@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import type { RoundData } from "./RoundPage";
 import { api, errMsg } from "../lib/api";
-import { gameFlows, minimiseTransfers, netBalances, type Flow, type Transfer } from "../engine";
+import { gameFlows, gameLabel, minimiseTransfers, netBalances, type Flow, type Transfer } from "../engine";
+import { prizeLine } from "./GamesTab";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
 import Avatar from "../lib/Avatar";
 
@@ -35,24 +36,68 @@ export default function SettleTab({ d }: { d: RoundData }) {
     try { await api("POST", `/rounds/${d.round!.id}/reopen`); d.reload(); } catch (e) { d.toast(errMsg(e)); }
   }
 
-  const rows = [...d.players].sort((a, b) => (net[b.id] || 0) - (net[a.id] || 0));
+  const netOf = (pid: string) => (live ? net[pid] || 0 : finishedNet(d, pid));
+  const rows = [...d.players].sort((a, b) => netOf(b.id) - netOf(a.id));
+  const mine = d.meId ? netOf(d.meId) : null;
+  const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + money(Math.abs(v));
+  // My result in each money game, on the same basis as the totals above.
+  const byGame = d.meId && d.course ? d.games.filter((g) => !g.config.prize).map((g) => {
+    let v = 0;
+    gameFlows(g, d.lite, d.course!, d.scores, d.nameOf).forEach((f) => {
+      if (live && basis === "dec" && !f.decided) return;
+      if (f.to === d.meId) v += f.amount; if (f.from === d.meId) v -= f.amount;
+    });
+    return { id: g.id, label: gameLabel(g, d.nameOf), v: Math.round(v * 100) / 100 };
+  }).filter((x) => x.v !== 0) : [];
+  const prizes = d.games.filter((g) => g.config.prize);
+
+  async function share() {
+    const lines = [`${d.round!.name} · ${d.round!.course_name}`, ...rows.map((p) => `${p.name}: ${signed(netOf(p.id)) || "$0"}`),
+      ...prizes.map((g) => prizeLine(g, d)), "", "golfshou.com"];
+    const text = lines.join("\n");
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); d.toast("Result copied. Paste it in your group chat."); }
+    } catch { /* closed the share sheet */ }
+  }
 
   return (
     <div className="stack">
-      {live ? (
+      {mine != null ? (
+        <section className="hero">
+          <span className="dim b">{mine > 0 ? "You collect" : mine < 0 ? "You pay" : "You're square"}</span>
+          <span className="bignum">{money(Math.abs(mine))}</span>
+          <span className="dim small">{!live ? "Round finished. Transfers are locked in." : basis === "proj" ? "If the round ended now. Games still in play go to whoever leads." : "Only what can't change any more."}</span>
+          {live && (
+            <div className="seg" role="group" aria-label="Which results count">
+              <button aria-pressed={basis === "proj"} onClick={() => setBasis("proj")}>If it ended now</button>
+              <button aria-pressed={basis === "dec"} onClick={() => setBasis("dec")}>Decided only</button>
+            </div>
+          )}
+        </section>
+      ) : live ? (
         <>
-          <div className="seg" role="group" aria-label="Which bets">
+          <div className="seg" role="group" aria-label="Which results count">
             <button aria-pressed={basis === "proj"} onClick={() => setBasis("proj")}>If it ended now</button>
             <button aria-pressed={basis === "dec"} onClick={() => setBasis("dec")}>Decided only</button>
           </div>
-          <p className="small muted">{basis === "proj" ? "Bets still in play are paid to whoever leads right now." : "Only nines, matches, skins and pots that can't change any more."}</p>
+          <p className="small muted">{basis === "proj" ? "Games still in play are paid to whoever leads right now." : "Only nines, matches, skins and pots that can't change any more."}</p>
         </>
       ) : <p className="small muted">Round finished. These transfers are locked in.</p>}
 
-      <h2>Net</h2>
+      {byGame.length > 0 && live && (
+        <div className="card">
+          <h2>Your result, game by game</h2>
+          {byGame.map((x) => (
+            <div className="linerow" key={x.id}><span className="min0 ellipsis">{x.label}</span><span className={`v ${x.v > 0 ? "pos" : "neg"}`}>{signed(x.v)}</span></div>
+          ))}
+        </div>
+      )}
+
+      <h2>Everyone</h2>
       <div className="card">
         {rows.map((p) => {
-          const v = live ? net[p.id] || 0 : finishedNet(d, p.id);
+          const v = netOf(p.id);
           return (
             <div className="tr" key={p.id}>
               <span className="who"><Avatar name={p.name} /><span className="ellipsis">{p.name}{p.id === d.meId && <span className="you">you</span>}</span></span>
@@ -71,13 +116,26 @@ export default function SettleTab({ d }: { d: RoundData }) {
         <div className="card">{d.payments.map((p) => <TransferRow key={p.id} t={{ from: p.from_player, to: p.to_player, amount: p.amount }} d={d} payment={p} />)}</div>
       ) : <div className="card muted">Everyone's square. Nothing to pay.</div>}
 
+      {prizes.length > 0 && (
+        <div className="card">
+          <h2>Also owed, not money</h2>
+          {prizes.map((g) => (
+            <div className="linerow" key={g.id}>
+              <span className="min0"><span className="pill prize">{g.config.prize}</span> <span className="small muted">{gameLabel(g, d.nameOf)}</span><br />{prizeLine(g, d)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button className="ghost" onClick={share}>Share the result</button>
+
       {live && d.isOwner && (
         <div className="card stack">
           <b>Finish the round</b>
           <span className="small muted">
             Locks scores and saves the transfers above{undecided ? `. ${undecided} bet${undecided > 1 ? "s are" : " is"} still open and will be paid on current standings` : ""}. Players then mark each transfer paid and received.
           </span>
-          <button className={armed === "finish" ? "armed" : "primary"} onClick={finish}>{armed === "finish" ? "Tap again to finish" : "Finish & lock transfers"}</button>
+          <button className={armed === "finish" ? "armed" : "solid big"} onClick={finish}>{armed === "finish" ? "Tap again to finish" : "Finish & lock transfers"}</button>
         </div>
       )}
       {!live && d.isOwner && (

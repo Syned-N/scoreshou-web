@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import { gross, gameShots, playOrder } from "../engine";
+import { gross, gameShots, playOrder, skinsResult } from "../engine";
 import Avatar from "../lib/Avatar";
 
 const store = {
@@ -15,25 +15,67 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   const myFlight = players.find((p) => p.id === meId)?.flight;
   const [flight, setFlight] = useState<number>(() => Number(store.get(`gs_fl_${round!.id}`)) || myFlight || 1);
   const startHole = round!.start_hole === 10 ? 10 : 1;
-  const [hole, setHole] = useState<number>(() => Math.min(18, Math.max(1, Number(store.get(`gs_h_${round!.id}`)) || startHole)));
+  // Open on the hole last viewed on this phone, or else the first hole someone still has to score.
+  const [hole, setHoleRaw] = useState<number>(() => {
+    const saved = Number(store.get(`gs_h_${round!.id}`));
+    if (saved >= 1 && saved <= 18) return saved;
+    const mine = players.filter((p) => p.flight === (myFlight || 1));
+    const open = d.course ? playOrder(d.course).find((h) => mine.some((p) => gross(scores, p.id, h) == null)) : undefined;
+    return open != null ? open + 1 : startHole;
+  });
+  const [sel, setSel] = useState<string | null>(null);   // player whose score picker is open
+  const [mode, setMode] = useState<"auto" | "low" | "high">("auto"); // which scores the picker shows
+  const advance = useRef<number | undefined>(undefined);
   useEffect(() => { store.set(`gs_fl_${round!.id}`, String(flight)); }, [flight, round]);
   useEffect(() => { store.set(`gs_h_${round!.id}`, String(hole)); }, [hole, round]);
+  useEffect(() => () => window.clearTimeout(advance.current), []);
   const fl = flights.includes(flight) ? flight : flights[0] ?? 1;
   const shots = useShots(d);
+  const group = players.filter((p) => p.flight === fl);
+  const order = useMemo(() => (d.course ? playOrder(d.course) : []), [d.course]);
+
+  const firstOpen = (h: number, sc = scores) => group.find((p) => gross(sc, p.id, h - 1) == null)?.id ?? null;
+  function setHole(h: number) {
+    window.clearTimeout(advance.current);
+    setHoleRaw(h); setMode("auto");
+    setSel(live ? firstOpen(h) : null);
+  }
+  // Open the first empty score on arrival, and when the flight changes.
+  useEffect(() => { if (live) setSel(firstOpen(hole)); }, [fl, players.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!players.length) return <div className="card muted">No players yet. Add them in Players.</div>;
 
   const i = hole - 1, par = round!.par[i], si = round!.si[i];
-  const group = players.filter((p) => p.flight === fl);
-  const prev = () => setHole(hole === 1 ? 18 : hole - 1);
-  const next = () => setHole(hole === 18 ? 1 : hole + 1);
-  const nextOpen = () => {
-    const order = playOrder(d.course!);
-    for (const h of order) if (group.some((p) => gross(scores, p.id, h) == null)) return h + 1;
-    return order[17] + 1;
-  };
+  const holeDone = (h: number) => group.length > 0 && group.every((p) => gross(scores, p.id, h) != null);
+  const nextOpen = () => { for (const h of order) if (!holeDone(h)) return h + 1; return (order[17] ?? 17) + 1; };
+  const after = (h: number) => order[(order.indexOf(h - 1) + 1) % 18] + 1;
+  const before = (h: number) => order[(order.indexOf(h - 1) + 17) % 18] + 1;
   const cls = (v: number | null) => (v == null ? "empty" : v - par <= -2 ? "eagle" : v - par === -1 ? "birdie" : v - par === 1 ? "bogey" : v - par >= 2 ? "double" : "par");
-  const done = group.filter((p) => gross(scores, p.id, i) != null).length;
+  const word = (v: number | null) => (v == null ? "" : v === 1 ? "Hole in one" : v - par <= -2 ? "Eagle" : v - par === -1 ? "Birdie" : v - par === 0 ? "Par" : v - par === 1 ? "Bogey" : v - par === 2 ? "Double bogey" : `${v - par} over`);
+  const doneCount = order.filter((h) => holeDone(h)).length;
+
+  function pick(pid: string, v: number) {
+    const wasDone = holeDone(i);
+    setScore(pid, hole, v);
+    setMode("auto");
+    const left = group.filter((p) => p.id !== pid && gross(scores, p.id, i) == null);
+    if (left.length) { setSel(left[0].id); return; }
+    setSel(null);
+    // Everyone's in: move on by itself, unless this was a correction to a finished hole.
+    if (!wasDone && hole !== (order[17] ?? 17) + 1) {
+      window.clearTimeout(advance.current);
+      advance.current = window.setTimeout(() => setHole(after(hole)), 900);
+    }
+  }
+
+  // What this hole is worth in each skins game this group is in.
+  const stakes = d.course ? d.games.flatMap((g) => {
+    if (g.type !== "skins" || !g.config.players.some((id) => group.some((p) => p.id === id))) return [];
+    const h = skinsResult(g.config, d.lite, d.course!, scores).holes[i];
+    if (!h || h.status !== "pending" || h.value < 2) return [];
+    const name = g.config.teams && g.config.teams.length >= 2 ? "Buggy skins" : "Skins";
+    return [`${name}: ${h.value - 1} carried over. This hole is worth ${h.value}.`];
+  }) : [];
 
   return (
     <div className="stack score-v2">
@@ -43,60 +85,57 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         </div>
       )}
 
-      <section className="holehead hv-b" aria-label={`Hole ${hole}, par ${par}, stroke index ${si}`}>
-        <button className="hnav" aria-label="Previous hole" onClick={prev}>‹</button>
-        <button className="hmain" onClick={() => setHole(nextOpen())} aria-label="Jump to the next unfinished hole">
-          <PinFlag />
-          <span className="hlabel">Hole</span>
-          <span className="hnum">{hole}</span>
-          <span className="hmeta"><span>Par <b>{par}</b></span><span>SI <b>{si}</b></span></span>
-        </button>
-        <button className="hnav" aria-label="Next hole" onClick={next}>›</button>
-      </section>
-      <p className="hint">{live ? (done === group.length ? "Hole complete. Tap › for the next hole." : "Tap + to enter par, then adjust. Gross scores only.") : "This round is finished. The organiser can reopen it from Settle."}</p>
+      <div className="progress">
+        <div className="bar" aria-hidden="true">{order.map((h) => <i key={h} className={holeDone(h) ? "done" : h === i ? "cur" : ""} />)}</div>
+        <span>{doneCount} of 18 done</span>
+      </div>
 
-      <div className="entry">
+      <section className="hero holehero" aria-label={`Hole ${hole}, par ${par}, stroke index ${si}`}>
+        <button className="hnav" aria-label="Previous hole" onClick={() => setHole(before(hole))}>‹</button>
+        <button className="hmain" onClick={() => setHole(nextOpen())} aria-label="Jump to the next unfinished hole">
+          <span className="hnum">{hole}</span>
+          <span className="hmeta"><span className="l">HOLE</span><b>Par {par}</b><span className="s">Index {si}</span></span>
+        </button>
+        <button className="hnav" aria-label="Next hole" onClick={() => setHole(after(hole))}>›</button>
+      </section>
+
+      {stakes.map((t) => <div key={t} className="stakeline">{t}</div>)}
+
+      <div className="prows">
         {group.map((p) => {
           const v = gross(scores, p.id, i);
           const line = shotLine(shots[p.id], i);
+          const open = live && sel === p.id;
+          const showHigh = open && (mode === "high" || (mode === "auto" && v != null && v > par + 2));
+          const nums = showHigh ? [3, 4, 5, 6, 7, 8].map((o) => par + o) : [-2, -1, 0, 1, 2].map((o) => par + o).filter((n) => n >= 1);
           return (
-            <div className="erow" key={p.id}>
-              <div className="who">
+            <div className={`prow2 ${open ? "open" : ""}`} key={p.id}>
+              <button className="head" disabled={!live} aria-expanded={open} onClick={() => { setMode("auto"); setSel(open ? null : p.id); }}>
                 <Avatar name={p.name} />
-                <div className="min0">
-                  <b className="ename">{p.name}{p.id === meId && <span className="you">you</span>}</b>
-                  {line && <span className="shotline">{line}</span>}
-                </div>
-              </div>
-              <div className="stepper">
-                <button aria-label={`${p.name} one fewer`} disabled={!live} onClick={() => setScore(p.id, hole, v == null ? par : Math.max(1, v - 1))}>−</button>
-                <div className={`sc ${cls(v)}`} aria-live="polite">{v ?? "–"}</div>
-                <button className="plus" aria-label={`${p.name} one more`} disabled={!live} onClick={() => setScore(p.id, hole, v == null ? par : Math.min(20, v + 1))}>+</button>
-              </div>
+                <span className="grow min0">
+                  <span className="nm">{p.name}{p.id === meId && <span className="you">you</span>}</span>
+                  <span className="sub">{v != null ? word(v) : open ? "Pick a score" : "Not in yet"}{line ? ` · ${line}` : ""}</span>
+                </span>
+                <span className={`sc ${cls(v)}`} aria-live="polite">{v ?? "–"}</span>
+              </button>
+              {open && (
+                <>
+                  <div className="picks" role="group" aria-label={`${p.name}'s score`} style={{ gridTemplateColumns: `repeat(${nums.length + 1}, minmax(0, 1fr))` }}>
+                    {showHigh && <button className="alt" aria-label="Lower scores" onClick={() => setMode("low")}>‹</button>}
+                    {nums.map((n) => <button key={n} className={n === v ? "on" : n === par ? "par" : ""} aria-label={`${n}, ${word(n)}`} onClick={() => pick(p.id, n)}>{n}</button>)}
+                    {!showHigh && <button className="alt" aria-label={`${par + 3} or more`} onClick={() => setMode("high")}>{par + 3}+</button>}
+                  </div>
+                  {v != null && <button className="ghost small clearhole" onClick={() => setScore(p.id, hole, null)}>Clear {p.name}'s score</button>}
+                </>
+              )}
             </div>
           );
         })}
-        {live && done > 0 && (
-          <button className="ghost small clearhole" onClick={() => group.forEach((p) => gross(scores, p.id, i) != null && setScore(p.id, hole, null))}>Clear this hole</button>
-        )}
       </div>
+      <p className="hint">{!live ? "This round is finished. The organiser can reopen it from Settle." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} />
     </div>
-  );
-}
-
-/** A putting green seen at a low angle: fringe, green, cup, pin and flag. */
-function PinFlag() {
-  return (
-    <svg className="pin" viewBox="0 0 96 80" aria-hidden="true">
-      <ellipse cx="48" cy="64" rx="46" ry="14" fill="#0f5c3b" />
-      <ellipse cx="48" cy="63" rx="40" ry="11" fill="#2fa865" />
-      <ellipse cx="44" cy="61" rx="24" ry="5" fill="#45c07c" opacity=".55" />
-      <ellipse cx="52" cy="64" rx="5" ry="2" fill="#06140c" />
-      <line x1="52" y1="8" x2="52" y2="64" stroke="#f2f5f6" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M53.5 8 Q66 10 78 15 Q66 20 53.5 23 Z" fill="var(--acc)" />
-    </svg>
   );
 }
 
@@ -167,11 +206,12 @@ function Card({ d, hole, onPick, shots, group }: { d: RoundData; hole: number; o
               })}
             </tr>
           ))}
-          <tr className="sub"><td>{nine ? "In" : "Out"}</td><td>{sumPar(nine * 9, nine * 9 + 9)}</td><td />{group.map((p) => <td key={p.id}>{tot(p.id, nine * 9, nine * 9 + 9)}</td>)}</tr>
+          <tr className="sub"><td>Out</td><td>{sumPar(0, 9)}</td><td />{group.map((p) => <td key={p.id}>{tot(p.id, 0, 9)}</td>)}</tr>
+          <tr className="sub"><td>In</td><td>{sumPar(9, 18)}</td><td />{group.map((p) => <td key={p.id}>{tot(p.id, 9, 18)}</td>)}</tr>
           <tr className="sub total"><td>Tot</td><td>{sumPar(0, 18)}</td><td />{group.map((p) => <td key={p.id}>{tot(p.id, 0, 18)}</td>)}</tr>
         </tbody>
       </table>
-      <p className="hint pad">Tap a hole to go to it. ● = a shot on that hole in at least one game. SI 1 is the hardest hole.</p>
+      <p className="hint pad">Tap a hole to go to it. Out is the front nine, In is the back nine. ● = a shot on that hole in at least one game.</p>
     </div>
   );
 }

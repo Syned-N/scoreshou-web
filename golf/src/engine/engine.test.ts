@@ -270,3 +270,24 @@ describe("vegas", () => {
     expect(vegasResult(cfg, players, course, sc).holes[0]).toMatchObject({ a: 35, b: 36, flipped: null, points: 1 });
   });
 });
+
+import { gameFlows as gFlows, prizeResult } from "./index";
+describe("games played for a prize (lunch)", () => {
+  const ps = ["A", "B", "C"].map((id) => ({ id, name: id, handicap: 0 }));
+  const cfg = { players: ["A", "B", "C"], stake: 1, net: false, allowance: 100, basis: "full" as const, carryover: false };
+  const s: Scores = { A: fill(3), B: fill(4), C: fill(4) };
+  s.B = [...s.B]; s.B[0] = 2; // B wins hole 1, A wins the other 17
+  const nameOf = (x: string) => x;
+  it("produces no money and names last place as the buyer", () => {
+    const g = { id: "g", type: "skins" as const, config: { ...cfg, prize: "Lunch" } };
+    expect(gFlows(g, ps, course, s, nameOf)).toEqual([]);
+    const r = prizeResult(g, ps, course, s, nameOf)!;
+    expect(r).toMatchObject({ prize: "Lunch", started: true, open: false, winners: ["A"], buyers: ["C"] });
+  });
+  it("can have every loser buy, and is null for money games", () => {
+    const g = { id: "g", type: "skins" as const, config: { ...cfg, prize: "Lunch", prizeRule: "losers" as const } };
+    expect(prizeResult(g, ps, course, s, nameOf)!.buyers).toEqual(["B", "C"]);
+    expect(prizeResult({ id: "g", type: "skins" as const, config: cfg }, ps, course, s, nameOf)).toBeNull();
+    expect(gFlows({ id: "g", type: "skins" as const, config: cfg }, ps, course, s, nameOf).length).toBeGreaterThan(0);
+  });
+});

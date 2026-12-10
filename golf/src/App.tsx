@@ -7,6 +7,7 @@ import Profile from "./pages/Profile";
 import NewRound from "./pages/NewRound";
 import Join from "./pages/Join";
 import RoundPage from "./round/RoundPage";
+import Shou from "./lib/Shou";
 
 export const APP_NAME = "GolfShou";
 const NEXT_KEY = "gs_next";
@@ -45,7 +46,7 @@ export function TopBar({ title, back, right, children }: { title: string; back?:
   return (
     <header className="topbar">
       <div className="topbar-in">
-        {back ? <Link to={back} className="back" aria-label="Back">‹</Link> : <span className="brand-sm" aria-hidden="true"><i /></span>}
+        {back ? <Link to={back} className="back" aria-label="Back">‹</Link> : <span className="brand-sm" aria-hidden="true"><Shou size={30} /></span>}
         <h1 className="title">{title}</h1>
         <div className="right">{right}</div>
       </div>

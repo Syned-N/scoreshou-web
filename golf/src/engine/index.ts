@@ -56,9 +56,15 @@ export function playingStrokes(hcp: number, allowance: number, basis: "full" | "
   return basis === "low" ? ph - Math.round((lowest * allowance) / 100) : ph;
 }
 
+/**
+ * A game can be played for something other than money (lunch, drinks, a sleeve of balls).
+ * It is scored exactly the same but produces no money flows; prizeResult says who buys.
+ */
+export interface PrizeOpt { prize?: string | null; prizeRule?: "last" | "losers" }
+
 /* ------------------------------------------------------------ match play */
 
-export interface MatchConfig {
+export interface MatchConfig extends PrizeOpt {
   giver: string;     // better player, plays off scratch
   receiver: string;  // gets the strokes
   strokes: number;   // over 18 (used when split = false)
@@ -154,7 +160,7 @@ export function matchFlows(cfg: MatchConfig, course: Course, scores: Scores, lab
 
 /* ------------------------------------------------------------ skins */
 
-export interface SkinsConfig {
+export interface SkinsConfig extends PrizeOpt {
   players: string[];
   stake: number;          // each other player pays this per skin to the winner
   net: boolean;
@@ -252,7 +258,7 @@ export function skinsFlows(cfg: SkinsConfig, players: PlayerLite[], course: Cour
 
 /* ------------------------------------------------------------ Stableford and net medal (pot games) */
 
-export interface PotConfig {
+export interface PotConfig extends PrizeOpt {
   players: string[];
   stake: number;          // each player's entry; winners split the pot
   allowance: number;
@@ -316,7 +322,7 @@ export function potFlows(kind: "stableford" | "stroke", cfg: PotConfig, players:
 
 /* ------------------------------------------------------------ birdies and eagles */
 
-export interface BonusConfig {
+export interface BonusConfig extends PrizeOpt {
   players: string[];
   birdie: number;  // each other player pays this per gross birdie
   eagle: number;   // per gross eagle or better (a hole-in-one on a par 3 counts as an eagle)
@@ -350,7 +356,7 @@ export function bonusFlows(cfg: BonusConfig, course: Course, scores: Scores, lab
 
 /* ------------------------------------------------------------ target scores (each player against their own target) */
 
-export interface TargetConfig {
+export interface TargetConfig extends PrizeOpt {
   a: string;
   b: string;
   targets: Record<string, { front: number; back: number }>; // gross target per nine
@@ -408,7 +414,7 @@ export function targetFlows(cfg: TargetConfig, scores: Scores, label: string): F
 
 /* ------------------------------------------------------------ Vegas (two v two) */
 
-export interface VegasConfig {
+export interface VegasConfig extends PrizeOpt {
   teamA: [string, string];
   teamB: [string, string];
   stake: number;          // $ per point; each player on the losing side pays one player on the winning side
@@ -522,7 +528,30 @@ export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
   }
 }
 
+/** Money flows for settlement. Games played for a prize produce none. */
 export function gameFlows(g: GameRow, players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string): Flow[] {
+  return g.config.prize ? [] : rawFlows(g, players, course, scores, nameOf);
+}
+
+export interface PrizeResult { prize: string; started: boolean; open: boolean; buyers: string[]; winners: string[] }
+
+/** Who buys in a game played for a prize: the last-placed player(s), or everyone who finished behind. */
+export function prizeResult(g: GameRow, players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string): PrizeResult | null {
+  if (!g.config.prize) return null;
+  const flows = rawFlows(g, players, course, scores, nameOf);
+  const ids = gamePlayers(g);
+  const net = netBalances(flows, ids, false);
+  const vals = ids.map((id) => net[id] || 0);
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
+  const open = ids.some((id) => (scores[id] || []).some((v) => v == null)) || flows.some((f) => !f.decided);
+  return {
+    prize: g.config.prize, started: flows.length > 0, open,
+    winners: hi > 0 ? ids.filter((id) => net[id] === hi) : [],
+    buyers: lo < 0 ? ids.filter((id) => (g.config.prizeRule === "losers" ? net[id] < 0 : net[id] === lo)) : [],
+  };
+}
+
+function rawFlows(g: GameRow, players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string): Flow[] {
   const label = gameLabel(g, nameOf);
   switch (g.type) {
     case "match": return matchFlows(g.config, course, scores, label);

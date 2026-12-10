@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { errMsg } from "../lib/api";
+import Shou from "../lib/Shou";
 import { isStandalone, tokenFromLink } from "../lib/install";
 
 /** First visit on a phone: just a name. No email, no password. */
@@ -34,7 +35,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="login-hero">
-        <div className="flag" aria-hidden="true" />
+        <Shou size={56} main="#fff" dark="#D5F2E1" accent="#FFB37A" eye="#0E6B45" pole="#fff" />
         <h1 className="brand">Golf<b>Shou</b></h1>
         <p>Every side game, one scorecard. Match play and skins worked out as you go, and one tidy list of who pays whom at the 19th hole.</p>
       </div>
