@@ -520,7 +520,17 @@ const SCAN_PATH = "/api/scan-card";
 on("GET", "/api/scan-status", async ({ req, env }) => {
   await auth(req, env);
   const names = Object.keys(env).filter((k) => k !== "DB" && k !== "ASSETS");
-  return { switched_on: !!scanKey(env), key_length: scanKey(env).length, variable_names: names };
+  let api: unknown = null;
+  if (scanKey(env)) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": scanKey(env), "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: env.SCAN_MODEL || "claude-sonnet-5-5", max_tokens: 5, messages: [{ role: "user", content: "Say OK" }] }),
+    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: { message: String(e) } }) }) as unknown as Response);
+    const b = await r.json().catch(() => ({})) as { error?: { type?: string; message?: string } };
+    api = { status: r.status, ok: r.ok, error: b.error?.type, message: b.error?.message?.slice(0, 200) };
+  }
+  return { switched_on: !!scanKey(env), key_length: scanKey(env).length, variable_names: names, api };
 });
 
 on("POST", SCAN_PATH, async ({ req, env, body }) => {
