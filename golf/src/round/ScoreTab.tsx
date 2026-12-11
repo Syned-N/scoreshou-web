@@ -77,6 +77,25 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     return [`${name}: ${h.value - 1} carried over. This hole is worth ${h.value}.`];
   }) : [];
 
+  // What happened on the last hole this group finished: birdies and who took the skin.
+  const lastDone = [...order].reverse().find((h) => holeDone(h));
+  let feed = "";
+  if (lastDone != null && d.course) {
+    const bits: string[] = [];
+    const p0 = round!.par[lastDone];
+    const under = group.map((p) => ({ p, g: gross(scores, p.id, lastDone)! })).filter((x) => x.g < p0);
+    under.forEach((x) => bits.push(`${x.p.name} ${x.g === 1 ? "hole in one" : x.g <= p0 - 2 ? "eagle" : "birdie"}`));
+    d.games.forEach((g) => {
+      if (g.type !== "skins" || !g.config.players.some((id) => group.some((p) => p.id === id))) return;
+      const h = skinsResult(g.config, d.lite, d.course!, scores).holes[lastDone];
+      if (!h) return;
+      const teams = g.config.teams && g.config.teams.length >= 2 ? g.config.teams : null;
+      if (h.status === "won" && h.winner) bits.push(`${teams && h.team != null ? teams[h.team].map(d.nameOf).join(" & ") : d.nameOf(h.winner)} took ${h.value} skin${h.value === 1 ? "" : "s"}`);
+      else if (h.status === "carry") bits.push("skin carried over");
+    });
+    if (bits.length) feed = `Hole ${lastDone + 1}: ${bits.join(". ")}.`;
+  }
+
   return (
     <div className="stack score-v2">
       {flights.length > 1 && (
@@ -99,6 +118,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         <button className="hnav" aria-label="Next hole" onClick={() => setHole(after(hole))}>›</button>
       </section>
 
+      {feed && <div className="feedline" aria-live="polite"><i aria-hidden="true" />{feed}</div>}
       {stakes.map((t) => <div key={t} className="stakeline">{t}</div>)}
 
       <div className="prows">

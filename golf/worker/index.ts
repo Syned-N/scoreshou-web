@@ -77,6 +77,9 @@ const SCHEMA = [
   // Extra sign-ins for the same person, e.g. the iPhone Home Screen app, which can't see Safari's storage.
   `CREATE TABLE IF NOT EXISTS devices (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS install_codes (code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+  // Outcome of games played for something other than money (lunch and the like), saved when a round is finished.
+  `CREATE TABLE IF NOT EXISTS prizes (id TEXT PRIMARY KEY, round_id TEXT NOT NULL, prize TEXT NOT NULL, buyers TEXT NOT NULL DEFAULT '[]', winners TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS prizes_round ON prizes (round_id)`,
 ];
 
 let schemaReady: Promise<unknown> | null = null;
@@ -238,10 +241,43 @@ on("PATCH", "/api/me", async ({ req, env, body }) => {
 on("GET", "/api/rounds", async ({ req, env }) => {
   const me = await auth(req, env);
   const { results } = await env.DB.prepare(
-    `SELECT id, name, played_on, course_name, status, invite_code, created_by, created_at FROM rounds
+    `SELECT id, name, played_on, course_name, status, invite_code, created_by, created_at,
+            CASE WHEN status = 'finished' AND EXISTS (SELECT 1 FROM round_players x WHERE x.round_id = rounds.id AND x.user_id = ?1)
+                 THEN COALESCE((SELECT SUM(CASE WHEN p.to_player = rp.id THEN p.amount ELSE -p.amount END) FROM payments p JOIN round_players rp ON rp.round_id = p.round_id AND rp.user_id = ?1
+              WHERE p.round_id = rounds.id AND (p.to_player = rp.id OR p.from_player = rp.id)), 0) END AS my_net
+       FROM rounds
       WHERE created_by = ?1 OR id IN (SELECT round_id FROM round_players WHERE user_id = ?1)
       ORDER BY played_on DESC, created_at DESC LIMIT 50`).bind(me.id).all();
   return results;
+});
+
+// The signed-in player's record over finished rounds: money, and things like lunches won or bought.
+on("GET", "/api/stats", async ({ req, env }) => {
+  const me = await auth(req, env);
+  const nets = await env.DB.prepare(
+    `SELECT COALESCE((SELECT SUM(CASE WHEN p.to_player = rp.id THEN p.amount ELSE -p.amount END) FROM payments p JOIN round_players rp ON rp.round_id = p.round_id AND rp.user_id = ?1
+              WHERE p.round_id = rounds.id AND (p.to_player = rp.id OR p.from_player = rp.id)), 0) AS net
+       FROM rounds WHERE status = 'finished' AND id IN (SELECT round_id FROM round_players WHERE user_id = ?1)`).bind(me.id).all<{ net: number }>();
+  const v = nets.results.map((r) => Number(r.net) || 0);
+  const pz = await env.DB.prepare(
+    `SELECT pz.prize, pz.buyers, pz.winners, rp.id AS me FROM prizes pz
+       JOIN round_players rp ON rp.round_id = pz.round_id AND rp.user_id = ?
+       JOIN rounds r ON r.id = pz.round_id AND r.status = 'finished'`).bind(me.id).all<{ prize: string; buyers: string; winners: string; me: string }>();
+  const tally: Record<string, { prize: string; won: number; bought: number }> = {};
+  pz.results.forEach((x) => {
+    const won = (JSON.parse(x.winners) as string[]).includes(x.me), bought = (JSON.parse(x.buyers) as string[]).includes(x.me);
+    if (!won && !bought) return;
+    const k = x.prize.trim().toLowerCase();
+    tally[k] ??= { prize: x.prize.trim(), won: 0, bought: 0 };
+    if (won) tally[k].won++; if (bought) tally[k].bought++;
+  });
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    rounds: v.length, net: round2(v.reduce((a, b) => a + b, 0)),
+    won: v.filter((n) => n > 0).length, lost: v.filter((n) => n < 0).length,
+    best: v.length ? round2(Math.max(...v)) : 0, worst: v.length ? round2(Math.min(...v)) : 0,
+    prizes: Object.values(tally),
+  };
 });
 
 on("POST", "/api/rounds", async ({ req, env, body }) => {
@@ -421,9 +457,18 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
     return env.DB.prepare("INSERT INTO payments (id, round_id, from_player, to_player, amount, status, created_at) VALUES (?,?,?,?,?,'pending',?)")
       .bind(uuid(), r.id, x.from, x.to, amt, t);
   });
+  const idList = (x: unknown) => (Array.isArray(x) ? x.filter((v) => typeof v === "string" && ids.has(v)) : []);
+  const prizes = (Array.isArray(body.prizes) ? body.prizes : []).slice(0, 30).flatMap((x: { prize?: unknown; buyers?: unknown; winners?: unknown }) => {
+    const prize = typeof x?.prize === "string" ? x.prize.trim().slice(0, 24) : "";
+    if (!prize) return [];
+    return [env.DB.prepare("INSERT INTO prizes (id, round_id, prize, buyers, winners, created_at) VALUES (?,?,?,?,?,?)")
+      .bind(uuid(), r.id, prize, JSON.stringify(idList(x.buyers)), JSON.stringify(idList(x.winners)), t)];
+  });
   await env.DB.batch([
     env.DB.prepare("DELETE FROM payments WHERE round_id = ?").bind(r.id),
+    env.DB.prepare("DELETE FROM prizes WHERE round_id = ?").bind(r.id),
     ...inserts,
+    ...prizes,
     env.DB.prepare("UPDATE rounds SET status = 'finished' WHERE id = ?").bind(r.id),
     bump(env, r.id),
   ]);
@@ -438,6 +483,7 @@ on("POST", "/api/rounds/:id/reopen", async ({ req, env, params }) => {
     fail(409, "Some transfers are already marked paid. Undo those first.");
   await env.DB.batch([
     env.DB.prepare("DELETE FROM payments WHERE round_id = ?").bind(r.id),
+    env.DB.prepare("DELETE FROM prizes WHERE round_id = ?").bind(r.id),
     env.DB.prepare("UPDATE rounds SET status = 'live' WHERE id = ?").bind(r.id),
     bump(env, r.id),
   ]);

@@ -93,7 +93,9 @@ export default function Home() {
                   <b className="ellipsis">{r.name}</b>
                   <span className="small muted ellipsis">{r.course_name} · {new Date(r.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
                 </div>
-                <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>
+                {r.status === "finished" && r.my_net != null
+                  ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{r.my_net > 0 ? "+" : r.my_net < 0 ? "−" : ""}${Math.abs(r.my_net).toLocaleString()}</span>
+                  : <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
               </Link>
             ))}
           </div>

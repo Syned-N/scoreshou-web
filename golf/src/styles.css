@@ -378,3 +378,12 @@ details.more > .stack { padding: 6px 0 4px; }
 .linerow .v { font: 700 24px var(--num); }
 .card > h2:first-child { margin: 0 0 6px; }
 h2 { font-size: 16px; }
+
+.feedline { display: flex; align-items: center; gap: 10px; background: var(--solid); color: var(--on-solid); border-radius: 14px; padding: 9px 14px; font-size: 15px; font-weight: 600; }
+.feedline i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #3DDC8C; }
+@media (prefers-color-scheme: dark) { .feedline { background: var(--s3); color: var(--ink); } }
+.pastnet { font: 700 24px var(--num); }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.steps div { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dim); }
+.steps div::before { content: ""; height: 6px; border-radius: 99px; background: var(--s3); }
+.steps div.on { color: var(--pos); font-weight: 700; } .steps div.on::before, .steps div.done::before { background: var(--go); }

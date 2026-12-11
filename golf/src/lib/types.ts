@@ -7,6 +7,7 @@ export interface Round {
   par: number[]; si: number[]; status: "live" | "finished";
   invite_code: string; created_by: string; created_at: string;
   tee_name?: string | null; course_rating?: number | null; slope?: number | null; start_hole?: number;
+  my_net?: number | null; // in the rounds list: the signed-in player's result once the round is finished
 }
 
 

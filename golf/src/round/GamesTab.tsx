@@ -11,7 +11,7 @@ import {
 const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString();
 
 export default function GamesTab({ d }: { d: RoundData }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => d.live && new URLSearchParams(location.search).get("add") === "1");
   const [mine, setMine] = useState(false);
   const games = d.games.filter((g) => !mine || !d.meId || gamePlayers(g).includes(d.meId));
 

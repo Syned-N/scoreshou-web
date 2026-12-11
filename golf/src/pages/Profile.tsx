@@ -5,6 +5,9 @@ import { api, errMsg, getToken } from "../lib/api";
 import { parsePayNow } from "../engine/paynow";
 import { TopBar } from "../App";
 
+interface Stats { rounds: number; net: number; won: number; lost: number; best: number; worst: number; prizes: { prize: string; won: number; bought: number }[] }
+const cash = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString();
+
 export default function Profile() {
   const { profile, refreshProfile, toast, signOut } = useSession();
   const [name, setName] = useState("");
@@ -13,6 +16,8 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
   const nav = useNavigate();
+  const [stats, setStats] = useState<Stats | null>(null);
+  useEffect(() => { api<Stats>("GET", "/stats").then(setStats).catch(() => setStats(null)); }, []);
 
   useEffect(() => {
     if (!profile) return;
@@ -52,6 +57,19 @@ export default function Profile() {
     <>
       <TopBar title="Profile" back="/" />
       <div className="page narrow">
+        {stats && stats.rounds > 0 && (
+          <div className="card">
+            <h2>Your record</h2>
+            <div className="linerow"><span>Finished rounds</span><span className="v">{stats.rounds}</span></div>
+            <div className="linerow"><span>Overall</span><span className={`v ${stats.net > 0 ? "pos" : stats.net < 0 ? "neg" : ""}`}>{cash(stats.net) || "$0"}</span></div>
+            <div className="linerow"><span>Days up / down</span><span className="v">{stats.won} / {stats.lost}</span></div>
+            {stats.best > 0 && <div className="linerow"><span>Best day</span><span className="v pos">{cash(stats.best)}</span></div>}
+            {stats.prizes.map((p) => (
+              <div className="linerow" key={p.prize}><span><span className="pill prize">{p.prize}</span></span><span className="small b">won {p.won} · bought {p.bought}</span></div>
+            ))}
+            <p className="small muted top-s">Counts rounds the organiser has finished. Lunch and other non-money games are kept separate from the money.</p>
+          </div>
+        )}
         <form className="card stack" onSubmit={save}>
           <label className="lbl" htmlFor="pname">Name your group knows you by</label>
           <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />

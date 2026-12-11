@@ -46,6 +46,7 @@ export default function NewRound() {
   const [slope, setSlope] = useState("");
   const [guests, setGuests] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
   const [scanning, setScanning] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [webOpen, setWebOpen] = useState(false);
@@ -111,7 +112,8 @@ export default function NewRound() {
   }
 
   const list = useMemo(() => parseGuests(guests), [guests]);
-  const ok = name.trim() && course && course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
+  const courseOk = !!course && !!course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
+  const ok = name.trim() && courseOk;
 
   async function create() {
     if (!profile || !ok || !course) return;
@@ -124,7 +126,8 @@ export default function NewRound() {
         tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.siEstimated ? "estimated" : course.source,
         my_flight: myFlight, guests: list, start_hole: start,
       });
-      nav(`/r/${r.id}?tab=players`, { replace: true });
+      toast("Round created. The invite link is on the Players tab.");
+      nav(`/r/${r.id}?tab=games&add=1`, { replace: true });
     } catch (e) { toast(errMsg(e)); } finally { setBusy(false); }
   }
 
@@ -142,19 +145,14 @@ export default function NewRound() {
     <>
       <TopBar title="New round" back="/" />
       <div className="page">
-        <div className="card stack">
-          <label className="lbl" htmlFor="rname">Round name</label>
-          <input id="rname" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-          <label className="lbl" htmlFor="rdate">Date</label>
-          <input id="rdate" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <span className="lbl">Starting hole</span>
-          <div className="seg" role="group" aria-label="Starting hole">
-            <button aria-pressed={start === 1} onClick={() => setStart(1)}>Hole 1</button>
-            <button aria-pressed={start === 10} onClick={() => setStart(10)}>Hole 10</button>
-          </div>
+        <div className="steps" aria-label={`Step ${step} of 3`}>
+          <div className={step === 1 ? "on" : "done"}>1 Course</div>
+          <div className={step === 2 ? "on" : ""}>2 Players</div>
+          <div>3 Games</div>
         </div>
-
-        <h2>Course</h2>
+        {step === 1 ? (
+          <>
+            <h1 className="pagetitle">Where are you playing?</h1>
         {!course ? (
           <div className="card stack">
             <label className="lbl" htmlFor="csearch">Pick a course</label>
@@ -258,7 +256,15 @@ export default function NewRound() {
           </div>
         )}
 
-        <h2>Players</h2>
+            {course && <button className="primary big block" disabled={!courseOk} onClick={() => { setStep(2); window.scrollTo(0, 0); }}>Next: players</button>}
+          </>
+        ) : (
+          <>
+            <h1 className="pagetitle">Who's playing?</h1>
+            <button className="list-item card" onClick={() => { setStep(1); window.scrollTo(0, 0); }}>
+              <span className="grow min0"><b className="ellipsis">{course?.name}</b><span className="small muted">Par {course?.par.reduce((a, b) => a + b, 0)}{tee ? ` · ${tee} tees` : ""}</span></span>
+              <span className="small b">Change</span>
+            </button>
         <div className="card stack">
           <div className="row between">
             <span><b>{profile?.display_name || "You"}</b> <span className="muted small">hcp {profile?.handicap ?? "not set"}</span></span>
@@ -269,7 +275,22 @@ export default function NewRound() {
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 
-        <button className="primary block" disabled={!ok || busy} onClick={create}>{busy ? "Creating…" : "Create round"}</button>
+            <h2>Round details</h2>
+        <div className="card stack">
+          <label className="lbl" htmlFor="rname">Round name</label>
+          <input id="rname" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <label className="lbl" htmlFor="rdate">Date</label>
+          <input id="rdate" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <span className="lbl">Starting hole</span>
+          <div className="seg" role="group" aria-label="Starting hole">
+            <button aria-pressed={start === 1} onClick={() => setStart(1)}>Hole 1</button>
+            <button aria-pressed={start === 10} onClick={() => setStart(10)}>Hole 10</button>
+          </div>
+        </div>
+
+            <button className="primary big block" disabled={!ok || busy} onClick={create}>{busy ? "Creating…" : "Next: games"}</button>
+          </>
+        )}
       </div>
     </>
   );

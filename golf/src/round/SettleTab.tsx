@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import type { RoundData } from "./RoundPage";
 import { api, errMsg } from "../lib/api";
-import { gameFlows, gameLabel, minimiseTransfers, netBalances, type Flow, type Transfer } from "../engine";
+import { gameFlows, gameLabel, minimiseTransfers, netBalances, prizeResult, type Flow, type Transfer } from "../engine";
 import { prizeLine } from "./GamesTab";
 import { drawResultCard } from "../lib/resultCard";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
@@ -29,7 +29,11 @@ export default function SettleTab({ d }: { d: RoundData }) {
   async function finish() {
     if (armed !== "finish") return arm("finish");
     const all = minimiseTransfers(netBalances(flows, ids, false));
-    try { await api("POST", `/rounds/${d.round!.id}/finalize`, { transfers: all }); d.toast("Round finished. Transfers locked in."); d.reload(); }
+    const won = d.course ? d.games.flatMap((g) => {
+      const r = prizeResult(g, d.lite, d.course!, d.scores, d.nameOf);
+      return r && r.started ? [{ prize: r.prize, buyers: r.buyers, winners: r.winners }] : [];
+    }) : [];
+    try { await api("POST", `/rounds/${d.round!.id}/finalize`, { transfers: all, prizes: won }); d.toast("Round finished. Transfers locked in."); d.reload(); }
     catch (e) { d.toast(errMsg(e)); }
   }
   async function reopen() {
