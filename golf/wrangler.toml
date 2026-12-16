@@ -20,3 +20,29 @@ database_name = "golfshou"
 
 [observability]
 enabled = true
+
+# ---------------------------------------------------------------- staging
+# A separate Worker ("golfshou-staging") with its OWN D1 database ("golfshou-staging").
+# It shares no data with the live site: tests never touch real players' rounds.
+# Deploy:  npm run deploy:staging   (= build in staging mode, then wrangler deploy --env staging)
+# URL: golfshou-staging.<account>.workers.dev (no custom domain, so golfshou.com is never affected).
+# Named environments don't inherit bindings or vars, so everything is repeated here on purpose.
+[env.staging]
+name = "golfshou-staging"
+workers_dev = true
+
+[env.staging.vars]
+STAGE = "staging"
+
+[env.staging.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "golfshou-staging"
+
+[env.staging.observability]
+enabled = true

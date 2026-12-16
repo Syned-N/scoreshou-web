@@ -26,6 +26,29 @@ npx wrangler dev    # app + API + local D1 on http://localhost:8787
 
 The first deploy creates the `golfshou` D1 database automatically.
 
+## Staging
+
+A separate copy for prototypes and upgrades: its own Worker (`golfshou-staging`) and its **own D1 database** (`golfshou-staging`), so tests never touch real players' rounds. Defined in `wrangler.toml` under `[env.staging]`.
+
+- Builds from the `staging` branch; the live site keeps building from `main`.
+- URL: `golfshou-staging.<account>.workers.dev`. No custom domain, so golfshou.com is never involved.
+- Staging builds show an orange **STAGING** bar, say "(staging)" in the tab title, and ask search engines not to index them. Live builds contain none of this.
+- The database starts empty; tables are created on the first request. Don't copy live data into it: it holds real players' names and PayNow numbers.
+- Scan needs its own `ANTHROPIC_API_KEY` secret on the `golfshou-staging` Worker; without one, scan just says it isn't switched on.
+
+Cloudflare Workers Builds, second project (Workers → Create → Import a repository, same repo):
+
+- Worker name: `golfshou-staging`
+- Production branch: `staging`
+- Root directory: `golf`
+- Build command: `npm run build:staging`
+- Deploy command: `npx wrangler deploy --env staging`
+- Non-production branch builds: off
+
+From a laptop instead: `npm run deploy:staging`. Local run against a local staging DB: `npm run dev:staging`.
+
+Workflow: branch off `staging`, test on the staging URL, then merge `staging` into `main` to go live.
+
 ## Scorecard scan
 
 New round → **Scan the scorecard** sends a shrunk photo to `POST /api/scan-card`, which asks Claude (Anthropic API) to read par, stroke index and tee ratings, then checks the result (`src/engine/scorecard.ts`). The organiser reviews it against their photo before creating the round, and the course is saved to the library with source `scan`.

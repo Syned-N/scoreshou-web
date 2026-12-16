@@ -387,3 +387,6 @@ h2 { font-size: 16px; }
 .steps div { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dim); }
 .steps div::before { content: ""; height: 6px; border-radius: 99px; background: var(--s3); }
 .steps div.on { color: var(--pos); font-weight: 700; } .steps div.on::before, .steps div.done::before { background: var(--go); }
+
+/* Staging builds only (IS_STAGING in App.tsx). */
+.staging-bar { padding-top: max(7px, env(safe-area-inset-top, 0px)); background: #C2410C; color: #fff; text-align: center; font: 700 13px/1 var(--ui); letter-spacing: 0.06em; padding-bottom: 7px; padding-left: 12px; padding-right: 12px; }

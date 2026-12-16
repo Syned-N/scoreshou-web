@@ -9,7 +9,10 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "worker:dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "build:staging": "tsc --noEmit && vite build --mode staging",
+    "dev:staging": "vite build --mode staging && wrangler dev --env staging",
+    "deploy:staging": "npm run build:staging && wrangler deploy --env staging"
   },
   "dependencies": {
     "qrcode": "1.5.4",

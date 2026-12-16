@@ -55,9 +55,13 @@ export function TopBar({ title, back, right, children }: { title: string; back?:
   );
 }
 
+/** True only in `npm run build:staging` builds (see .env.staging). Live builds never set it. */
+export const IS_STAGING = import.meta.env.VITE_STAGE === "staging";
+
 export default function App() {
   return (
     <SessionProvider>
+      {IS_STAGING && <div className="staging-bar" role="status">STAGING · test data only · not golfshou.com</div>}
       <Gate />
     </SessionProvider>
   );
