@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
@@ -307,55 +307,94 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
 
 type Kind = "match" | "skins" | "buggy" | "vegas" | "sixes" | "split" | "target" | "bonus" | "stableford" | "stroke";
 
-/** One tap to set up the same games as the last round this person played, matched to today's players by name. */
+/** Settings a game keeps as numbers rather than working out from handicaps on the day. */
+const fixedStrokes = (g: GameDb) => g.type === "match" || g.type === "target" || !!(g.config as { custom?: unknown }).custom;
+
+/**
+ * Same games as last time: copies an earlier round's games onto today's players (matched by account, then name),
+ * shows what was left out and why, and adds only the ones ticked after review.
+ * With `from` (Play again) it opens on that round; otherwise on the latest earlier round with games.
+ */
 function LastGames({ d, done }: { d: RoundData; done: () => void }) {
-  type Found = { round: Round; rows: { type: GameDb["type"]; config: object; label: string }[]; skipped: string[] };
-  const [state, setState] = useState<"idle" | "loading" | "none" | Found>("idle");
+  type Row = { type: GameDb["type"]; config: object; label: string; check: string | null; on: boolean };
+  type Found = { round: Round; rows: Row[]; skipped: string[]; hcps: string[]; course: string | null; noGames: boolean };
+  const from = useMemo(() => new URLSearchParams(location.search).get("from"), []);
+  const [state, setState] = useState<"idle" | "loading" | "none" | Found>(from ? "loading" : "idle");
+  useEffect(() => { if (from) find(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function review(old: { round: Round; players: RoundPlayer[]; games: GameDb[] }): Found {
+    const map: Record<string, string> = {};
+    old.players.forEach((op) => {
+      const np = d.players.find((p) => op.user_id && p.user_id === op.user_id) || d.players.find((p) => p.name.trim().toLowerCase() === op.name.trim().toLowerCase());
+      if (np) map[op.id] = np.id;
+    });
+    const oldIds = new Set(old.players.map((p) => p.id));
+    const oldName = (id: string) => old.players.find((p) => p.id === id)?.name || "someone";
+    const moved = new Set<string>(), hcps: string[] = [];
+    old.players.forEach((op) => {
+      const np = d.players.find((p) => p.id === map[op.id]);
+      if (np && Number(np.handicap) !== Number(op.handicap)) { moved.add(op.id); hcps.push(`${np.name} ${Number(op.handicap)} → ${Number(np.handicap)}`); }
+    });
+    const rows: Row[] = [], skipped: string[] = [];
+    old.games.forEach((g) => {
+      const cfg = remapGame(g, oldIds, map);
+      if (!cfg) {
+        const gone = gamePlayers(g).filter((id) => !map[id]).map(oldName);
+        skipped.push(`${gameLabel(g, oldName)} (${gone.join(" and ")} not in this round)`);
+        return;
+      }
+      const check = fixedStrokes(g) && gamePlayers(g).some((id) => moved.has(id))
+        ? "Strokes are last time's numbers and a handicap has changed. Untick it and set it up again if they should change." : null;
+      rows.push({ type: g.type, config: cfg, label: gameLabel({ ...g, config: cfg } as GameDb, d.nameOf) + (g.config.prize ? ` · ${g.config.prize}` : ""), check, on: true });
+    });
+    const course = d.round && old.round.course_name.trim().toLowerCase() !== d.round.course_name.trim().toLowerCase() ? old.round.course_name : null;
+    return { round: old.round, rows, skipped, hcps, course, noGames: !old.games.length };
+  }
 
   async function find() {
     setState("loading");
     try {
+      if (from) { setState(review(await api("GET", `/rounds/${from}`))); return; }
       const list = (await api<Round[]>("GET", "/rounds")).filter((r) => r.id !== d.round!.id).slice(0, 6);
       for (const r of list) {
         const old = await api<{ round: Round; players: RoundPlayer[]; games: GameDb[] }>("GET", `/rounds/${r.id}`);
-        if (!old.games.length) continue;
-        // Same person: the same signed-in account, or the same name.
-        const map: Record<string, string> = {};
-        old.players.forEach((op) => {
-          const np = d.players.find((p) => (op.user_id && p.user_id === op.user_id)) || d.players.find((p) => p.name.trim().toLowerCase() === op.name.trim().toLowerCase());
-          if (np) map[op.id] = np.id;
-        });
-        const oldIds = new Set(old.players.map((p) => p.id));
-        const oldName = (id: string) => old.players.find((p) => p.id === id)?.name || "someone";
-        const rows: Found["rows"] = [], skipped: string[] = [];
-        old.games.forEach((g) => {
-          const cfg = remapGame(g, oldIds, map);
-          if (cfg) rows.push({ type: g.type, config: cfg, label: gameLabel({ ...g, config: cfg } as GameDb, d.nameOf) + (g.config.prize ? ` · ${g.config.prize}` : "") });
-          else skipped.push(gameLabel(g, oldName));
-        });
-        setState({ round: old.round, rows, skipped });
-        return;
+        if (old.games.length) { setState(review(old)); return; }
       }
       setState("none");
-    } catch (e) { d.toast(errMsg(e)); setState("idle"); }
+    } catch (e) { d.toast(errMsg(e)); setState(from ? "none" : "idle"); }
   }
   async function add(f: Found) {
-    if (await insertGames(d, f.rows.map((r) => ({ type: r.type as Kind, config: r.config })))) { d.toast(`Added ${f.rows.length} game${f.rows.length === 1 ? "" : "s"}`); done(); }
+    const pick = f.rows.filter((r) => r.on);
+    if (await insertGames(d, pick.map((r) => ({ type: r.type as Kind, config: r.config })))) { d.toast(`Added ${pick.length} game${pick.length === 1 ? "" : "s"}`); done(); }
   }
 
   if (state === "idle" || state === "loading")
     return <button className="solid big" disabled={state === "loading"} onClick={find}>{state === "loading" ? "Looking…" : "Same games as last time"}</button>;
-  if (state === "none") return <div className="card muted">No earlier round with games yet. Pick a game below.</div>;
+  if (state === "none") return <div className="card muted">No earlier round with games to copy. Pick a game below.</div>;
   const when = new Date(state.round.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const picked = state.rows.filter((r) => r.on).length;
+  const toggle = (k: number) => setState({ ...state, rows: state.rows.map((r, i) => (i === k ? { ...r, on: !r.on } : r)) });
   return (
     <div className="card stack">
-      <div><b className="big">From {state.round.name}</b><div className="small muted">{state.round.course_name} · {when}. Same players, strokes and amounts as that day.</div></div>
-      {state.rows.length > 0 && <div>{state.rows.map((r, k) => <div key={k} className="linerow"><span className="min0 ellipsis">{r.label}</span></div>)}</div>}
-      {state.skipped.length > 0 && <p className="notice">Left out, because someone in it isn't in this round: {state.skipped.join("; ")}.</p>}
+      <div><b className="big">Games from {state.round.name}</b><div className="small muted">{state.round.course_name} · {when}. Same strokes and amounts as that day. Tick the ones to play again.</div></div>
+      {state.noGames && <span className="small muted">That round had no games. Pick a game below.</span>}
+      {state.rows.length > 0 && (
+        <fieldset className="review">
+          <legend className="sr">Games to add</legend>
+          {state.rows.map((r, k) => (
+            <label key={k} className={`revrow${r.check ? " revflag" : ""}`}>
+              <input type="checkbox" checked={r.on} onChange={() => toggle(k)} />
+              <span className="min0"><span className="revlabel">{r.label}</span>{r.check && <span className="small revcheck">{r.check}</span>}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {state.hcps.length > 0 && <p className="small">Handicaps changed since then: {state.hcps.join("; ")}. Games worked out from handicaps use today's.</p>}
+      {state.course && <p className="notice">Last time was at {state.course}. Check any target scores against today's course.</p>}
+      {state.skipped.length > 0 && <p className="notice">Left out: {state.skipped.join("; ")}.</p>}
       {state.rows.length > 0
-        ? <button className="primary big" onClick={() => add(state)}>Add {state.rows.length === 1 ? "this game" : `these ${state.rows.length} games`}</button>
-        : <span className="small muted">None of those games fit today's players. Pick a game below.</span>}
-      <span className="small muted">Handicaps may have changed since then. Delete and re-add any game that needs new strokes.</span>
+        ? <button className="primary big" disabled={!picked} onClick={() => add(state)}>{picked ? `Add ${picked === 1 ? "this game" : `these ${picked} games`}` : "Tick a game to add"}</button>
+        : !state.noGames && <span className="small muted">None of those games fit today's players. Pick a game below.</span>}
     </div>
   );
 }

@@ -83,6 +83,8 @@ export default function Home() {
           <button className="primary" disabled={code.trim().length < 6}>Join</button>
         </form>}
 
+        {past && past.length > 0 && <PlayAgain r={past[0]} uid={profile!.id} live={liveRound} />}
+
         <h2>{liveRound ? "Other rounds" : "Your rounds"}</h2>
         {past == null ? <p className="muted">Loading…</p> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
           <div className="card muted">No rounds yet. Start one, or open the invite link a friend sent you.</div>
@@ -148,6 +150,25 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
         </div>
       )}
       <Link to={`/r/${r.id}?tab=score`} className="btn onhero">Continue scoring</Link>
+    </section>
+  );
+}
+
+/** Start the next round with the same group: course, tees and players come across for checking; nothing else does. */
+function PlayAgain({ r, uid, live }: { r: Round; uid: string; live?: Round }) {
+  const [d, setD] = useState<Snap | null>(null);
+  useEffect(() => { api<Snap>("GET", `/rounds/${r.id}`).then(setD).catch(() => setD(null)); }, [r.id]);
+  const others = d?.players.filter((p) => p.user_id !== uid).map((p) => p.name) ?? [];
+  const when = new Date(r.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return (
+    <section className="card stack again" aria-labelledby="again-h">
+      <div className="min0">
+        <b id="again-h">Play again</b>
+        <div className="small muted ellipsis">{r.course_name}{d?.round.tee_name ? ` · ${d.round.tee_name} tees` : ""} · last played {when}</div>
+      </div>
+      {d && others.length > 0 && <div className="small">With {others.length <= 4 ? others.join(", ") : `${others.slice(0, 3).join(", ")} and ${others.length - 3} more`}</div>}
+      {d && <span className="small muted">{d.games.length ? `${d.games.length} game${d.games.length === 1 ? "" : "s"} from last time to review` : "No games last time"}</span>}
+      <Link to={`/new?again=${r.id}`} className="btn ghost big">{live ? "Set up the next round" : "Play again"}</Link>
     </section>
   );
 }
