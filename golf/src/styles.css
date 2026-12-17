@@ -659,11 +659,10 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
   content: "";
   width: min(9vw, 36px);
   height: 1px;
-  background: var(--gold);
+  background: var(--sun-gold);
 }
 .wordmark .pin { transform: translate(6.25%, 5px); }
-.wm-lg .pin { width: 80px; height: 80px; }
-.wm-md .pin { width: 64px; height: 64px; }
+.summit { transform: translateY(4px); width: 100px; height: 54px; color: var(--sun-gold); }
 .wordmark .pin path:first-child { stroke-width: 2.2; }
 
 .keeper { width: var(--keeper-size); height: var(--keeper-size); position: relative; flex: none; display: inline-grid; place-items: center; }
@@ -812,42 +811,37 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   background-image: url("/scenes/welcome-night.webp");
 }
 .login .scene::before, .home-landscape .scene::before { display: none; }
-/* Clip below the baseline so the italic f cannot set the tagline gap. */
-:is(.wm-lg, .wm-md) .wm-name {
+/* Feather the sky behind the whole lockup, independently of the glyphs. */
+:is(.wm-lg, .wm-md) {
+  --sun-gold: #ffda65;
   position: relative;
-  isolation: isolate;
-  height: .81em;
-  text-shadow: 0 1px 3px rgba(16, 56, 43, .45);
 }
-:is(.wm-lg, .wm-md) .wm-name > span:last-child {
+:is(.wm-lg, .wm-md)::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: -100% -80% -50%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%,
+    rgba(16,56,43,.45), rgba(0,54,83,.48) 40%, transparent 100%),
+    radial-gradient(ellipse 50% 50% at 50% 50%,
+    rgba(0,58,94,.94), rgba(0,46,76,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
+}
+:root[data-theme="night"] :is(.wm-lg, .wm-md)::before { opacity: .8; }
+/* Clip the italic f just below the baseline. */
+:is(.wm-lg, .wm-md) .wm-name { height: .81em; }
+:is(.wm-lg, .wm-md) .wm-name > span {
   display: block;
   clip-path: inset(-12px -12px .15em);
-}
-.wm-halo {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  color: var(--jade);
-  filter: blur(2.4px);
-}
-.wm-halo::before {
-  display: block;
-  content: "GolfShou";
-  -webkit-text-stroke: 7px var(--jade);
-  clip-path: inset(-12px -12px .1em);
+  background: linear-gradient(#fff3c4 12%, #fff7d5 26%, #e2b93b 50%, #ffdf77 60%, #b8892a 86%);
+  background-clip: text;
+  color: transparent;
 }
 :root[data-theme="light"] .welcome-form .primary {
   border-width: 2px;
   box-shadow: inset 0 1px 0 #fff9, 0 0 0 1px var(--jade), 0 0 20px rgba(184, 154, 94, .8);
 }
-:root[data-theme="night"] :is(.login, .home-landscape) .wm-tag {
-  text-shadow: 0 1px 4px var(--jade);
-}
-:root[data-theme="light"] :is(.login, .home-landscape) .wm-tag {
-  color: var(--jade);
-  text-shadow: 0 1px 3px var(--porcelain);
-}
-.login { min-height: 100svh; padding-top: env(safe-area-inset-top); }
+.login { overflow-x: clip; min-height: 100svh; padding-top: env(safe-area-inset-top); }
 .login-hero {
   display: flex;
   flex: 1;
@@ -977,7 +971,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   text-shadow: 0 1px 2px var(--jade), 0 0 4px var(--jade);
 }
 .profile-link svg { flex: none; }
-:root[data-theme="light"] .profile-link { color: var(--jade); text-shadow: 0 1px 3px var(--porcelain); }
+.home-landscape .profile-link { z-index: 1; }
 :root[data-theme="night"] .profile-link span { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; }
 .profile-link svg:first-child { width: 32px; height: 32px; background: var(--gold); border-radius: 50%; padding: 5px; color: var(--jade); fill: currentColor; }
 .home-landscape .keeper {
@@ -1048,7 +1042,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 
 @media (max-height: 671px) {
   .home-landscape .wm-name { font-size: 60px; }
-  .home-landscape .pin { height: 48px; }
+  .home-landscape .summit { height: 48px; }
   .home-landscape .keeper {
     --pose-size: clamp(90px, 100svh - 494px, 180px);
     margin-block: -16px;
