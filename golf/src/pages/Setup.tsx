@@ -41,7 +41,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
     <div className="setup">
       <Scene name="home" />
       <div className="page narrow">
-        <div className="setuphead"><Wordmark size="sm" /><Keeper mood="curious" size={72} /></div>
+        <div className="setuphead"><Wordmark size="sm" />{step === 1 && <Keeper mood="curious" size={72} />}</div>
         <h1 className="pagetitle">Create your profile</h1>
         <ol className="steps3" aria-label={`Step ${step} of 3`}>
           {["Name", "Settlement", "Done"].map((t, i) => <li key={t} className={step === i + 1 ? "on" : step > i + 1 ? "done" : ""} aria-current={step === i + 1 ? "step" : undefined}>{t}</li>)}

@@ -226,7 +226,7 @@ export default function NewRound() {
               ))}
               {lib && !choices.lib.length && !choices.presets.length && <p className="small muted">No course by that name yet. Type the card in.</p>}
             </div>
-            <label className={`btn primary block${scanning ? " disabled" : ""}`} aria-busy={scanning}>
+            <label className={`btn ghost block${scanning ? " disabled" : ""}`} aria-busy={scanning}>
               {scanning ? "Reading the card…" : "Scan the scorecard"}
               <input type="file" accept="image/*" hidden disabled={scanning} onChange={(e) => { scan(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
@@ -272,21 +272,24 @@ export default function NewRound() {
                 <img src={photo} alt="Scorecard photo" className="scan-photo" />
               </details>
             )}
-            <div className="scroll-x">
-              <table className="grid">
-                <thead><tr><th className="sticky">Hole</th>{course.par.map((_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
-                <tbody>
-                  <tr><td className="sticky">Par</td>{course.par.map((v, i) => <td key={i}><input id={`par${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("par", i, e.target.value)} /></td>)}</tr>
-                  <tr><td className="sticky">SI</td>{course.si.map((v, i) => <td key={i}><input id={`si${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("si", i, e.target.value)} /></td>)}</tr>
-                  {course.lengths && <tr><td className="sticky">Length</td>{course.lengths.map((v, i) => <td key={i}><input id={`len${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("lengths", i, e.target.value)} /></td>)}</tr>}
-                </tbody>
-              </table>
-            </div>
-            <p className="small">Par {course.par.reduce((a, b) => a + b, 0)}{!siValid(course.si) && <span className="err"> · SI must use each number 1–18 once</span>}</p>
-            <div className="row gap wrap">
-              <button className="ghost small" onClick={estimate}>{course.siEstimated ? "Re-estimate SI" : "No SI on the card? Estimate it"}</button>
-              {course.siEstimated && <span className="small muted">{course.lengths && course.lengths.filter((v) => v > 50).length >= 16 ? "Uses the hole lengths above." : "Type each hole's length in the Length row, then re-estimate for a closer result."}</span>}
-            </div>
+            <details open={!course.libraryId || !courseOk || course.warnings.length > 0}>
+              <summary>Edit course scorecard</summary>
+              <div className="scroll-x">
+                <table className="grid">
+                  <thead><tr><th className="sticky">Hole</th>{course.par.map((_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
+                  <tbody>
+                    <tr><td className="sticky">Par</td>{course.par.map((v, i) => <td key={i}><input id={`par${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("par", i, e.target.value)} /></td>)}</tr>
+                    <tr><td className="sticky">SI</td>{course.si.map((v, i) => <td key={i}><input id={`si${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("si", i, e.target.value)} /></td>)}</tr>
+                    {course.lengths && <tr><td className="sticky">Length</td>{course.lengths.map((v, i) => <td key={i}><input id={`len${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("lengths", i, e.target.value)} /></td>)}</tr>}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small">Par {course.par.reduce((a, b) => a + b, 0)}{!siValid(course.si) && <span className="err"> · SI must use each number 1–18 once</span>}</p>
+              <div className="row gap wrap">
+                <button className="ghost small" onClick={estimate}>{course.siEstimated ? "Re-estimate SI" : "No SI on the card? Estimate it"}</button>
+                {course.siEstimated && <span className="small muted">{course.lengths && course.lengths.filter((v) => v > 50).length >= 16 ? "Uses the hole lengths above." : "Type each hole's length in the Length row, then re-estimate for a closer result."}</span>}
+              </div>
+            </details>
             {course.tees.length > 0 && (
               <div className="stack-s">
                 <span className="lbl">Which tees are you playing?</span>
