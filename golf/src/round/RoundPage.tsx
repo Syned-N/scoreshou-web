@@ -9,7 +9,7 @@ import SettleTab from "./SettleTab";
 import PlayersTab from "./PlayersTab";
 import FinishedTab from "./FinishedTab";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
-import { EmptyState, Scene, sceneFor } from "../lib/brand";
+import { EmptyState, Scene } from "../lib/brand";
 import { currencyOr } from "../engine/money";
 
 export type RoundData = ReturnType<typeof useRound> & {
@@ -60,7 +60,7 @@ export default function RoundPage() {
   const cur = currencyOr(r.currency);
   return (
     <>
-      <Scene name={sceneFor(r.id)} />
+      <Scene name="round" k={r.id} />
       <TopBar
         title={r.name}
         back="/"

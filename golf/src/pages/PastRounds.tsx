@@ -19,7 +19,7 @@ export default function PastRounds() {
 
   return (
     <>
-      <Scene name="links" />
+      <Scene name="past" />
       <TopBar title="Past rounds" back="/" />
       <div className="page">
         {past == null ? <EmptyState mood="focused" title="Loading your rounds…" />

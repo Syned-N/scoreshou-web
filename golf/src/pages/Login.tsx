@@ -41,7 +41,7 @@ export default function Login() {
 
   return (
     <div className="login">
-      <Scene name="course" />
+      <Scene name="home" />
       <div className="login-hero">
         <h1 className="sr">GolfShou</h1>
         <Wordmark size="lg" tagline />

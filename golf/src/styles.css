@@ -601,20 +601,20 @@ body { font-family: var(--ui); font-feature-settings: "cv11", "ss01"; background
 .num, .amt, .sc, .v, .bignum, .hnum, .picks button, .grid td, input.cell, .linerow .v { font-family: var(--num); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 /* ---------- scenes: painted backgrounds behind the solid cards */
-.scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--bg);
-  background-image: var(--art), var(--paint); background-size: cover, cover; background-position: center top, center; }
+.scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--bg); isolation: isolate;
+  --art: var(--art-day); background-image: var(--art), var(--paint); background-size: cover, cover; background-position: center top, center; }
+:root[data-theme="night"] .scene { --art: var(--art-night); }
+/* Imperial Jade tint over the photo: shifts olive grass toward the palette, keeps the light. */
+.scene::before { content: ""; position: absolute; inset: 0; background: #10382B; mix-blend-mode: var(--tint-mode, color); opacity: var(--tint, .18); }
 .scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0 30%, color-mix(in srgb, var(--bg) 55%, transparent) 100%); }
-.scene-course { --paint:
+.scene-home { --paint:
   radial-gradient(120% 60% at 20% 108%, #9CC49A 0 40%, transparent 41%),
   radial-gradient(110% 55% at 90% 112%, #B5D3AC 0 45%, transparent 46%),
   radial-gradient(140% 50% at 50% 120%, #C9DFC0 0 55%, transparent 56%),
   linear-gradient(180deg, #CFE3EC 0%, #E6EFEA 42%, #E3ECDC 100%); }
-.scene-fairway { --paint: radial-gradient(130% 45% at 30% 115%, #C5DBBE 0 50%, transparent 51%), linear-gradient(180deg, #DCE9EE 0%, #E9EEE6 55%, #DFE8D8 100%); }
-.scene-links { --paint: radial-gradient(120% 40% at 70% 112%, #D8DDB9 0 50%, transparent 51%), linear-gradient(180deg, #E2EAEC 0%, #ECEEE4 60%, #E3E6D3 100%); }
-.scene-lake { --paint: radial-gradient(90% 25% at 50% 92%, #C7DCE3 0 60%, transparent 61%), linear-gradient(180deg, #D7E6EE 0%, #EAEFEA 55%, #DCE7D8 100%); }
-.scene-dusk { --paint: radial-gradient(120% 50% at 50% 115%, #CFDCC3 0 50%, transparent 51%), linear-gradient(180deg, #F0E2D2 0%, #EEEBE2 50%, #E0E8D9 100%); }
-:root[data-theme="night"] .scene { --paint: radial-gradient(130% 50% at 40% 115%, #15322A 0 50%, transparent 51%), linear-gradient(180deg, #0B1814 0%, #0E1A15 60%, #102019 100%) !important; }
-:root[data-theme="night"] .scene { background-image: var(--paint); }
+.scene-round { --paint: radial-gradient(130% 45% at 30% 115%, #C5DBBE 0 50%, transparent 51%), linear-gradient(180deg, #DCE9EE 0%, #E9EEE6 55%, #DFE8D8 100%); }
+.scene-past { --paint: radial-gradient(120% 40% at 70% 112%, #D8DDB9 0 50%, transparent 51%), linear-gradient(180deg, #E2EAEC 0%, #ECEEE4 60%, #E3E6D3 100%); }
+:root[data-theme="night"] .scene { --paint: radial-gradient(130% 50% at 40% 115%, #15322A 0 50%, transparent 51%), linear-gradient(180deg, #0B1814 0%, #0E1A15 60%, #102019 100%); }
 
 /* ---------- surfaces: solid Porcelain cards, flat buttons */
 .card, .list-item, .tile, .pcard { background: var(--s1); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); }
@@ -759,3 +759,13 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .pastright .pastnet { font-size: 20px; white-space: nowrap; }
 .pastright a { color: var(--fairway); min-height: 32px; display: inline-flex; align-items: center; }
 :root[data-theme="night"] .pastright a { color: var(--pos); }
+
+/* ---------- text that sits straight on a scene photo: a soft halo in the page colour keeps it readable */
+.scene ~ * .homehead .wordmark, .scene ~ * h2.sect, .homehead .wordmark, h2.sect { text-shadow: 0 0 6px var(--bg), 0 0 14px var(--bg), 0 0 24px color-mix(in srgb, var(--bg) 70%, transparent); }
+/* Night sign-in and Home: zoom the moonlit course slightly from the left so the moon clears the wordmark. */
+:root[data-theme="night"] .scene-home { background-size: auto 115%, cover; background-position: left top, center; }
+.scene { --tint: .2; }
+/* Labels and the Home header on a photo get a soft Porcelain backing; text keeps its normal contrast. */
+body:has(.scene) h2:not(.headline, .ftitle, .card h2, .tile h2, .list-item h2, .pcard h2, .empty-state h2, .settlehead h2, .finishhead h2) { background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-radius: 10px; padding: 6px 10px; text-shadow: none; }
+body:has(.scene) .homehead { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: var(--r-card); padding: 10px 12px 10px 14px; margin-bottom: 10px; }
+body:has(.scene) .homehead .wordmark { text-shadow: none; }

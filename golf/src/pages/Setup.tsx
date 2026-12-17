@@ -39,7 +39,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="setup">
-      <Scene name="course" />
+      <Scene name="home" />
       <div className="page narrow">
         <div className="setuphead"><Wordmark size="sm" /><Keeper mood="curious" size={72} /></div>
         <h1 className="pagetitle">Create your profile</h1>

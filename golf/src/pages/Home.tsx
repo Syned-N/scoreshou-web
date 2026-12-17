@@ -48,7 +48,7 @@ export default function Home() {
 
   return (
     <>
-      <Scene name="course" />
+      <Scene name="home" />
       <TopBar title="Home" right={<Link to="/profile" className="chip" aria-label="Your profile and settings"><Avatar name={profile?.display_name || "?"} /><span className="ellipsis">{profile?.display_name || "Profile"}</span></Link>} />
       <div className="page has-nav">
         <div className="homehead">

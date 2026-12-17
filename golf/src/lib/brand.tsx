@@ -45,19 +45,30 @@ export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" 
 }
 
 /**
- * Scenic backgrounds, also image slots. "course" is the painted daylight course behind sign-in and Home;
- * the others rotate behind the solid cards on other screens. Files go in public/scenes/<name>.jpg.
- * Until they exist a painted-style gradient shows instead (see .scene in styles.css).
+ * Scenic backgrounds, also image slots, with a day set (Light) and a night set (Night).
+ * "home" sits behind sign-in, profile setup and Home; "past" behind Past rounds;
+ * "round" rotates by round id. Files go in public/scenes/<file>.jpg. Until they exist
+ * a painted-style gradient shows instead (see .scene in styles.css). A faint Imperial
+ * Jade tint is laid over every photo so it sits with the palette.
  */
-export type SceneName = "course" | "fairway" | "dusk" | "links" | "lake";
-export const SCENES: SceneName[] = ["fairway", "links", "lake", "dusk"];
-export function sceneFor(key: string): SceneName {
+export type SceneName = "home" | "past" | "round";
+const DAY_ROUND = ["day-sunrise", "day-coast"];
+const NIGHT_ROUND = ["night-misty", "night-coast", "night-golden", "night-dusk"];
+function hashOf(key: string) {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return SCENES[h % SCENES.length];
+  return h;
 }
-export function Scene({ name }: { name: SceneName }) {
-  return <div className={`scene scene-${name}`} style={{ ["--art" as string]: `url("/scenes/${name}.jpg")` }} aria-hidden="true" />;
+export function sceneFiles(name: SceneName, key = ""): [string, string] {
+  if (name === "home") return ["day-course", "night-course"];
+  if (name === "past") return ["day-coast", "night-coast"];
+  const h = hashOf(key);
+  return [DAY_ROUND[h % DAY_ROUND.length], NIGHT_ROUND[h % NIGHT_ROUND.length]];
+}
+export function Scene({ name, k = "" }: { name: SceneName; k?: string }) {
+  const [day, night] = sceneFiles(name, k);
+  const style = { ["--art-day" as string]: `url("/scenes/${day}.jpg")`, ["--art-night" as string]: `url("/scenes/${night}.jpg")` };
+  return <div className={`scene scene-${name}`} data-day={day} data-night={night} style={style} aria-hidden="true" />;
 }
 
 /** An empty or waiting state: small Keeper, one line of what's happening, and what to do next. */
