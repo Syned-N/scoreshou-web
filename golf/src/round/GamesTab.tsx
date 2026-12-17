@@ -5,8 +5,8 @@ import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import {
   matchSegments, segmentText, matchStrokes, matchTotalStrokes, splitByNine, skinsResult, potStandings, gameFlows, gamePlayers, prizeResult,
-  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, sum, remapGame, gameLabel,
-  type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig, type VegasConfig, type PrizeOpt,
+  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, sixesResult, splitResult, sum, remapGame, gameLabel,
+  type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig, type VegasConfig, type SixesConfig, type SplitConfig, type PrizeOpt,
 } from "../engine";
 
 const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString();
@@ -27,7 +27,7 @@ export default function GamesTab({ d }: { d: RoundData }) {
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
       {games.length === 0 && !adding && (
-        <div className="card muted">No games yet. Tap “Add a game” to set up match play, skins, buggy skins, Vegas, birdies or a points pot.</div>
+        <div className="card muted">No games yet. Tap “Add a game” to set up match play, skins, buggy skins, Vegas, Sixes, 6-Point Split, birdies or a points pot.</div>
       )}
       {games.map((g) => <GameCard key={g.id} g={g} d={d} />)}
     </div>
@@ -69,6 +69,8 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
       {g.type === "bonus" && <BonusBody cfg={g.config} d={d} />}
       {g.type === "target" && <TargetBody cfg={g.config} d={d} />}
       {g.type === "vegas" && <VegasBody cfg={g.config} d={d} />}
+      {g.type === "sixes" && <SixesBody cfg={g.config} d={d} />}
+      {g.type === "split" && <SplitBody cfg={g.config} d={d} />}
       {g.config.prize && <div className="prizenote top-s">{prizeLine(g, d)} Not counted in the money.</div>}
     </div>
   );
@@ -264,7 +266,7 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
 
 /* ---------------------------------------------------------------- add */
 
-type Kind = "match" | "skins" | "buggy" | "vegas" | "target" | "bonus" | "stableford" | "stroke";
+type Kind = "match" | "skins" | "buggy" | "vegas" | "sixes" | "split" | "target" | "bonus" | "stableford" | "stroke";
 
 /** One tap to set up the same games as the last round this person played, matched to today's players by name. */
 function LastGames({ d, done }: { d: RoundData; done: () => void }) {
@@ -324,6 +326,8 @@ const TILES: [Kind, string, string][] = [
   ["skins", "Skins", "Win the hole outright, win the skin."],
   ["buggy", "Buggy skins", "Best ball in each buggy plays."],
   ["vegas", "Vegas", "2 v 2. Your two scores make a number."],
+  ["sixes", "Sixes (Partners)", "4 players. New partner every 6 holes."],
+  ["split", "6-Point Split", "3 players. 6 points a hole: 4-2-0."],
   ["bonus", "Birdies", "Paid for every real birdie and eagle."],
   ["target", "Target score", "Beat your own target for each nine."],
   ["stableford", "Stableford", "Most points takes the pot."],
@@ -381,7 +385,7 @@ function AddGame({ d, done }: { d: RoundData; done: () => void }) {
       <>
         <LastGames d={d} done={done} />
         <div className="tiles">
-          {TILES.map(([k, name, desc]) => (
+          {TILES.filter(([k]) => (k === "sixes" ? group(d).length === 4 : k === "split" ? group(d).length === 3 : true)).map(([k, name, desc]) => (
             <button key={k} className="tile" onClick={() => setKind(k)}><GameTag kind={k} size="icon" /><b>{name}</b><span>{desc}</span></button>
           ))}
         </div>
@@ -412,6 +416,8 @@ function AddGame({ d, done }: { d: RoundData; done: () => void }) {
           : kind === "skins" ? <SkinsForm key="skins" d={d} done={done} />
           : kind === "buggy" ? <SkinsForm key="buggy" d={d} done={done} buggies />
           : kind === "vegas" ? <VegasForm d={d} done={done} />
+          : kind === "sixes" ? <GroupForm d={d} done={done} kind="sixes" />
+          : kind === "split" ? <GroupForm d={d} done={done} kind="split" />
           : kind === "target" ? <TargetForm d={d} done={done} />
           : kind === "bonus" ? <BonusForm d={d} done={done} />
           : <PotForm d={d} kind={kind} done={done} />}
@@ -763,6 +769,123 @@ function VegasForm({ d, done }: { d: RoundData; done: () => void }) {
       {net && <HcpOptions allow={allow} setAllow={setAllow} basis={basis} setBasis={setBasis} />}
       <label className="check"><input id="v_flip" type="checkbox" checked={flip} onChange={(e) => setFlip(e.target.checked)} /> Birdie flips the other team's number (45 becomes 54)</label>
       </More>
+    </>
+  );
+}
+
+/** The players a group game is for: your flight, or everyone if there's one flight. */
+function group(d: RoundData) {
+  const f = d.players.find((p) => p.id === d.meId)?.flight;
+  const fp = d.players.filter((p) => f == null || p.flight === f);
+  const flights = new Set(d.players.map((p) => p.flight)).size;
+  return flights > 1 ? fp : d.players;
+}
+
+/** Sixes (4 players) and 6-Point Split (3 players): the players are whoever is in the group. */
+function GroupForm({ d, done, kind }: { d: RoundData; done: () => void; kind: "sixes" | "split" }) {
+  const n = kind === "sixes" ? 4 : 3;
+  const [order, setOrder] = useState<string[]>(() => group(d).slice(0, n).map((p) => p.id));
+  const [stake, setStake] = useSaved(`${kind}_stake`, kind === "sixes" ? "10" : "1");
+  const pz = usePrize();
+  const [net, setNet] = useSavedFlag(`${kind}_net`, true);
+  const [allow, setAllow] = useState("100");
+  const [basis, setBasis] = useState<"full" | "low">("low");
+  const ready = order.length === n && new Set(order).size === n;
+  const nm = (id: string) => d.nameOf(id);
+  function shuffle() {
+    const ids = order.slice();
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    setOrder(ids);
+  }
+  async function save() {
+    const base = { stake: pz.money ? num(stake) : 1, net, allowance: num(allow), basis, ...pz.cfg };
+    const cfg = kind === "sixes" ? ({ ...base, players: order as SixesConfig["players"] } as SixesConfig) : ({ ...base, players: order as SplitConfig["players"] } as SplitConfig);
+    if (await insertGames(d, [{ type: kind, config: cfg }])) done();
+  }
+  const [a, b, c, e] = order;
+  return (
+    <>
+      {kind === "sixes" ? (
+        <>
+          <p className="small muted">Four players, partners change every 6 holes so everyone partners everyone once. Each hole goes to the pair with the better ball. Each 6 holes is a match: the pair that wins more holes wins it.</p>
+          {ready && (
+            <div className="tbl">
+              <div className="tr"><span className="b">Holes 1–6</span><span>{nm(a)} & {nm(b)} v {nm(c)} & {nm(e)}</span></div>
+              <div className="tr"><span className="b">Holes 7–12</span><span>{nm(a)} & {nm(c)} v {nm(b)} & {nm(e)}</span></div>
+              <div className="tr"><span className="b">Holes 13–18</span><span>{nm(a)} & {nm(e)} v {nm(b)} & {nm(c)}</span></div>
+            </div>
+          )}
+          {d.round!.start_hole === 10 && <span className="small muted">You start on 10, so the first six are holes 10–15, and so on in the order you play.</span>}
+        </>
+      ) : (
+        <>
+          <p className="small muted">Three players share 6 points on every hole: best score 4, next 2, last 0. Ties split the points: two tied best get 3 each, two tied last get 1 each, all three tied get 2 each.</p>
+          {ready && <div className="small b">{order.map(nm).join(", ")}</div>}
+        </>
+      )}
+      {ready && kind === "sixes" && <button className="ghost small" onClick={shuffle}>Shuffle the order</button>}
+      {!ready && <p className="err">{kind === "sixes" ? "Sixes needs exactly 4 players in the group." : "6-Point Split needs exactly 3 players in the group."}</p>}
+      {pz.money && <label className="bigstake">{kind === "sixes" ? "$ per six holes" : "$ per point"} <input id={`${kind}_stake`} inputMode="decimal" value={stake} onChange={(ev) => setStake(ev.target.value)} /></label>}
+      {pz.money && <span className="small muted">{kind === "sixes"
+        ? `Each player on the losing pair pays one player on the winning pair: ${money(num(stake))} each per six holes. A halved six pays nothing.`
+        : `At the end, each pair settles the difference in points: 10 points apart at ${money(num(stake))} is ${money(10 * num(stake))}.`}</span>}
+      <button className="primary big" disabled={!ready} onClick={save}>Add {kind === "sixes" ? "Sixes" : "6-Point Split"}</button>
+      <More summary={net ? "Net" : "Gross"}>
+        <div className="seg" role="group" aria-label="Gross or net">
+          <button aria-pressed={net} onClick={() => setNet(true)}>Net</button>
+          <button aria-pressed={!net} onClick={() => setNet(false)}>Gross</button>
+        </div>
+        {net && <HcpOptions allow={allow} setAllow={setAllow} basis={basis} setBasis={setBasis} />}
+      </More>
+    </>
+  );
+}
+
+function SixesBody({ cfg, d }: { cfg: SixesConfig; d: RoundData }) {
+  const legs = sixesResult(cfg, d.lite, d.course!, d.scores);
+  const pair = (p: [string, string]) => `${d.nameOf(p[0])} & ${d.nameOf(p[1])}`;
+  const status = (l: (typeof legs)[number]) => {
+    if (!l.played) return "Not started";
+    const a = Math.abs(l.diff), who = l.diff > 0 ? pair(l.pairs[0]) : pair(l.pairs[1]);
+    if (l.done) return l.diff ? `${who} won${l.remaining ? ` ${a}&${l.remaining}` : ` ${a} up`}` : "Halved";
+    return l.diff ? `${who} ${a} up thru ${l.played}` : `All square thru ${l.played}`;
+  };
+  return (
+    <>
+      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} each per six holes`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · best ball</div>
+      <div className="tbl">
+        {legs.map((l) => (
+          <div key={l.leg} className="tr sixrow">
+            <span className="b">Holes {l.holes[0] + 1}–{l.holes[5] + 1}</span>
+            <span className="min0"><span className="ellipsis">{pair(l.pairs[0])} v {pair(l.pairs[1])}</span><span className={`small ${l.done ? "b" : "muted"}`}>{status(l)}</span></span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SplitBody({ cfg, d }: { cfg: SplitConfig; d: RoundData }) {
+  const r = splitResult(cfg, d.lite, d.course!, d.scores);
+  const rows = cfg.players.map((id) => ({ id, pts: r.totals[id] })).sort((x, y) => y.pts - x.pts);
+  const total = sum(cfg.players.map((id) => r.totals[id]));
+  const last = r.holes.filter((h) => h.points).slice(-1)[0];
+  return (
+    <>
+      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} a point`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · 4-2-0</div>
+      <div className="tbl">
+        <div className="tr th srow"><span>Player</span><span className="num">Points</span>{!cfg.prize && <span className="num">Money</span>}</div>
+        {rows.map((x) => {
+          const m = (3 * x.pts - total) * cfg.stake;
+          return (
+            <div key={x.id} className="tr srow">
+              <span>{d.nameOf(x.id)}</span><span className="num b">{x.pts}</span>
+              {!cfg.prize && <span className={`num ${m > 0 ? "pos" : m < 0 ? "neg" : "muted"}`}>{m > 0 ? "+" : m < 0 ? "−" : ""}{money(Math.abs(m))}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="small muted">Thru {r.played}.{last?.points ? ` Hole ${last.hole}: ${cfg.players.map((id, k) => `${d.nameOf(id)} ${last.points![k]}`).join(", ")}.` : ""}</div>
     </>
   );
 }
