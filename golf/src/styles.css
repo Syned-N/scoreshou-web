@@ -58,6 +58,8 @@ p { margin: 0; }
 .page.with-tray { padding-bottom: calc(330px + env(safe-area-inset-bottom, 0px)); }
 .center { min-height: 60vh; display: grid; place-items: center; }
 
+/* The hidden attribute always wins, even on elements whose class sets display. */
+[hidden] { display: none !important; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .stack-s { display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; align-items: center; }
