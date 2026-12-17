@@ -1,7 +1,8 @@
 // Turns what the scorecard reader returns into a course the app can use, and says what to double-check.
 // Shared by the Cloudflare function (server) and the review screen (client).
 
-export interface TeeInfo { name: string; rating: number | null; slope: number | null; length: number | null }
+/** unit: what the card's lengths are in, when known ("m" or "yd"). */
+export interface TeeInfo { name: string; rating: number | null; slope: number | null; length: number | null; unit?: "m" | "yd" }
 
 export interface ScannedCourse {
   name: string;

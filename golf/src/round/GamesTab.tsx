@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { currencyOr, fmtMoney } from "../engine/money";
+import { Keeper } from "../lib/brand";
 import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
@@ -9,7 +11,9 @@ import {
   type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig, type VegasConfig, type SixesConfig, type SplitConfig, type PrizeOpt,
 } from "../engine";
 
-const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString();
+/** Amounts in the round's currency, e.g. "SGD 5" or "VND 50,000". */
+const money = (d: RoundData, v: number) => fmtMoney(v, d.round?.currency);
+const cur = (d: RoundData) => currencyOr(d.round?.currency);
 
 export default function GamesTab({ d }: { d: RoundData }) {
   const [adding, setAdding] = useState(() => d.live && new URLSearchParams(location.search).get("add") === "1");
@@ -23,7 +27,10 @@ export default function GamesTab({ d }: { d: RoundData }) {
           <button aria-pressed={!mine} onClick={() => setMine(false)}>All ({d.games.length})</button>
           <button aria-pressed={mine} disabled={!d.meId} onClick={() => setMine(true)}>Mine</button>
         </div>
-        {d.live && <button className={adding ? "ghost" : "solid"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a game"}</button>}
+        <span className="row gap-s">
+          {d.live && <button className={adding ? "ghost" : "primary"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a game"}</button>}
+          <Keeper mood="focused" size={44} />
+        </span>
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
       {games.length === 0 && !adding && (
@@ -59,7 +66,7 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
           <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? (g.config.mode === "free" ? `Free pick: ${vegasFour(g.config).map(d.nameOf).join(", ")}` : `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}`) : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
-          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(Math.abs(myNet))}</span>}
+          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(d, Math.abs(myNet))}</span>}
           {canDelete && <button className={`x ${armed ? "armed" : ""}`} onClick={del} aria-label="Delete game">{armed ? "Delete?" : "✕"}</button>}
         </div>
       </div>
@@ -97,7 +104,7 @@ function MatchBody({ cfg, d }: { cfg: MatchConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {n ? `${giverName} gives ${n}${cfg.split ? ` (${cfg.front} front, ${cfg.back} back)` : ""}` : "Level"} · {stakeTxt(cfg, `${money(cfg.stakes.front)} / ${money(cfg.stakes.back)} / ${money(cfg.stakes.overall)}`)}
+        {n ? `${giverName} gives ${n}${cfg.split ? ` (${cfg.front} front, ${cfg.back} back)` : ""}` : "Level"} · {stakeTxt(cfg, `${money(d, cfg.stakes.front)} / ${money(d, cfg.stakes.back)} / ${money(d, cfg.stakes.overall)}`)}
       </div>
       <div className="segs">
         {segs.map((s) => {
@@ -105,7 +112,7 @@ function MatchBody({ cfg, d }: { cfg: MatchConfig; d: RoundData }) {
           const mood = d.meId && lead && (d.meId === cfg.giver || d.meId === cfg.receiver) ? (lead === d.meId ? "good" : "bad") : "";
           return (
             <div key={s.key} className={`sg ${mood} ${s.done && s.played ? "done" : ""}`}>
-              <div className="k"><span>{s.label}</span>{!cfg.prize && <span>{money(s.stake)}</span>}</div>
+              <div className="k"><span>{s.label}</span>{!cfg.prize && <span>{money(d, s.stake)}</span>}</div>
               <div className="v">{segmentText(s, giverName, recvName)}</div>
             </div>
           );
@@ -126,7 +133,7 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {stakeTxt(cfg, `${money(cfg.stake)} a skin from each player${teams ? " in a losing buggy" : ""}`)}{teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (whole pot)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        {stakeTxt(cfg, `${money(d, cfg.stake)} a skin from each player${teams ? " in a losing buggy" : ""}`)}{teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (whole pot)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
@@ -170,9 +177,9 @@ function VegasBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
   const mood = mine && r.total ? (Math.sign(r.total) === mine ? "good" : "bad") : "";
   return (
     <>
-      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} a point`)} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
+      <div className="small muted">{stakeTxt(cfg, `${money(d, cfg.stake)} a point`)} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
       <div className={`sg ${mood}`} style={{ marginTop: 8 }}>
-        <div className="k"><span>Thru {r.played}</span>{!cfg.prize && <span>{money(Math.abs(r.total) * cfg.stake)} each</span>}</div>
+        <div className="k"><span>Thru {r.played}</span>{!cfg.prize && <span>{money(d, Math.abs(r.total) * cfg.stake)} each</span>}</div>
         <div className="v">{r.played === 0 ? "Not started" : lead ? `${lead} +${Math.abs(r.total)}` : "All square"}</div>
       </div>
       <div className="tbl">
@@ -198,7 +205,7 @@ function VegasFreeBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
   const pair = (t: [string, string] | null) => (t ? t.map((id) => d.nameOf(id).slice(0, 6)).join(" & ") : "");
   return (
     <>
-      <div className="small muted">Pairs picked each hole · {stakeTxt(cfg, `${money(cfg.stake)} a point`)} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
+      <div className="small muted">Pairs picked each hole · {stakeTxt(cfg, `${money(d, cfg.stake)} a point`)} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
       {r.missing.length > 0 && <p className="notice" style={{ marginTop: 8 }}>Pairs not recorded for hole{r.missing.length > 1 ? "s" : ""} {r.missing.join(", ")}, so {r.missing.length > 1 ? "they don't" : "it doesn't"} count yet. Set them on the Score screen.</p>}
       <div className="tbl" style={{ marginTop: 8 }}>
         <div className="tr th vrow2"><span>Player</span><span className="num">Points</span>{!cfg.prize && <span className="num">Money</span>}</div>
@@ -208,7 +215,7 @@ function VegasFreeBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
             <div key={id} className="tr vrow2">
               <span className="ellipsis">{d.nameOf(id)}{id === d.meId && <span className="muted small"> · you</span>}</span>
               <span className={`num b ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}`}>{v > 0 ? "+" : ""}{v}</span>
-              {!cfg.prize && <span className="num">{v ? `${v > 0 ? "+" : "−"}${money(Math.abs(v) * cfg.stake)}` : "–"}</span>}
+              {!cfg.prize && <span className="num">{v ? `${v > 0 ? "+" : "−"}${money(d, Math.abs(v) * cfg.stake)}` : "–"}</span>}
             </div>
           );
         })}
@@ -234,7 +241,7 @@ function BonusBody({ cfg, d }: { cfg: BonusConfig; d: RoundData }) {
   const others = cfg.players.length - 1;
   return (
     <>
-      <div className="small muted">Gross · {stakeTxt(cfg, `${money(cfg.birdie)} a birdie, ${money(cfg.eagle)} an eagle or better, from each other player`)}</div>
+      <div className="small muted">Gross · {stakeTxt(cfg, `${money(d, cfg.birdie)} a birdie, ${money(d, cfg.eagle)} an eagle or better, from each other player`)}</div>
       <div className="tbl">
         {cfg.players.map((id) => {
           const mine = ev.filter((e) => e.pid === id);
@@ -242,7 +249,7 @@ function BonusBody({ cfg, d }: { cfg: BonusConfig; d: RoundData }) {
           return (
             <div key={id} className="tr">
               <span className="ellipsis">{d.nameOf(id)}{mine.length > 0 && <span className="small muted"> · {mine.map((x) => `${x.kind === "eagle" ? "E" : "B"}${x.hole}`).join(" ")}</span>}</span>
-              <span className="num">{b.length}B {e.length}E{!cfg.prize && ` · ${money(sum(mine.map((x) => x.amount)) * others)}`}</span>
+              <span className="num">{b.length}B {e.length}E{!cfg.prize && ` · ${money(d, sum(mine.map((x) => x.amount)) * others)}`}</span>
             </div>
           );
         })}
@@ -258,14 +265,14 @@ function TargetBody({ cfg, d }: { cfg: TargetConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        Targets: {d.nameOf(cfg.a)} {t(cfg.a).front}/{t(cfg.a).back} · {d.nameOf(cfg.b)} {t(cfg.b).front}/{t(cfg.b).back} · {stakeTxt(cfg, `${money(cfg.stakes.front)} / ${money(cfg.stakes.back)} / ${money(cfg.stakes.overall)}`)}
+        Targets: {d.nameOf(cfg.a)} {t(cfg.a).front}/{t(cfg.a).back} · {d.nameOf(cfg.b)} {t(cfg.b).front}/{t(cfg.b).back} · {stakeTxt(cfg, `${money(d, cfg.stakes.front)} / ${money(d, cfg.stakes.back)} / ${money(d, cfg.stakes.overall)}`)}
       </div>
       <div className="segs">
         {segs.map((s) => {
           const mood = d.meId && s.leader && (d.meId === cfg.a || d.meId === cfg.b) ? (s.leader === d.meId ? "good" : "bad") : "";
           return (
             <div key={s.key} className={`sg ${mood} ${s.done ? "done" : ""}`}>
-              <div className="k"><span>{s.label}</span>{!cfg.prize && <span>{money(s.stake)}</span>}</div>
+              <div className="k"><span>{s.label}</span>{!cfg.prize && <span>{money(d, s.stake)}</span>}</div>
               <div className="v">
                 {s.played === 0 ? "Not started" : (
                   <>
@@ -289,7 +296,7 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
   const r = potStandings(kind, cfg, d.lite, d.course!, d.scores);
   return (
     <>
-      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} each, winner takes ${money(cfg.stake * cfg.players.length)}`)} · {cfg.allowance}% handicap{cfg.basis === "low" ? " off the low man" : ""}</div>
+      <div className="small muted">{stakeTxt(cfg, `${money(d, cfg.stake)} each, winner takes ${money(d, cfg.stake * cfg.players.length)}`)} · {cfg.allowance}% handicap{cfg.basis === "low" ? " off the low man" : ""}</div>
       <div className="tbl">
         <div className="tr th"><span>Player</span><span className="num">Shots</span><span className="num">Thru</span><span className="num">{kind === "stableford" ? "Points" : "Net"}</span></div>
         {r.rows.map((x) => (
@@ -579,9 +586,9 @@ function MatchForm({ d, done }: { d: RoundData; done: () => void }) {
       )}
       {pz.money ? (
         <div className="row gap wrap">
-          <label className="small">Front $ <input id="m_sf" className="w70" inputMode="decimal" value={sf} onChange={(e) => setSf(e.target.value)} /></label>
-          <label className="small">Back $ <input id="m_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
-          <label className="small">Overall $ <input id="m_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
+          <label className="small">Front {cur(d)} <input id="m_sf" className="w70" inputMode="decimal" value={sf} onChange={(e) => setSf(e.target.value)} /></label>
+          <label className="small">Back {cur(d)} <input id="m_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
+          <label className="small">Overall {cur(d)} <input id="m_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
         </div>
       ) : <span className="small muted">Whoever loses the overall match buys.</span>}
       {exists && <p className="notice">These two already have a match. Saving adds a second one.</p>}
@@ -681,7 +688,7 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
   };
   const birdiesOn = pz.money && sideBirdies && (num(bBirdie) > 0 || num(bEagle) > 0);
   const summary = [net ? (own ? "Net, strokes set by the group" : "Net") : "Gross", carry ? "ties carry over" : "no carryovers",
-    birdiesOn ? `birdies $${bBirdie}, eagles $${bEagle}` : "", boost ? `birdie skin ×${xBirdie}` : "", !pz.money && !buggy ? (pz.rule === "last" ? "last place buys" : "everyone behind buys") : ""].filter(Boolean).join(" · ");
+    birdiesOn ? `birdies ${money(d, num(bBirdie))}, eagles ${money(d, num(bEagle))}` : "", boost ? `birdie skin ×${xBirdie}` : "", !pz.money && !buggy ? (pz.rule === "last" ? "last place buys" : "everyone behind buys") : ""].filter(Boolean).join(" · ");
   const fromHcp = (pid: string) => skinsPlayerStrokes(base, d.lite.find((p) => p.id === pid)!, low);
   const strokesOf = (pid: string) => (own && custom[pid] != null && custom[pid].trim() !== "" && custom[pid] !== "-" ? num(custom[pid]) : fromHcp(pid));
   const bad = (pid: string) => own && !strokesOk(custom[pid]);
@@ -717,7 +724,7 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
           {!teamsOk && <p className="err">Put players in at least two buggies.</p>}
         </div>
       )}
-      {pz.money && <label className="bigstake">{buggy ? "$ per skin, from each player in a losing buggy" : "$ per skin, from each player"} <input id="s_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
+      {pz.money && <label className="bigstake">{buggy ? `${cur(d)} per skin, from each player in a losing buggy` : `${cur(d)} per skin, from each player`} <input id="s_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
       <button className="primary big" disabled={sel.length < 2 || !teamsOk || !boostOk || (net && chosen.some((p) => bad(p.id)))} onClick={save}>{buggy ? "Add buggy skins" : "Add skins"}</button>
       <More summary={summary}>
       <div className="seg" role="group" aria-label="Who plays for skins">
@@ -760,8 +767,8 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
       {pz.money && sideBirdies && (
         <div className="stack-s">
           <div className="row gap wrap">
-            <label className="small">$ per birdie <input id="s_bb" className="w70" inputMode="decimal" value={bBirdie} onChange={(e) => setBBirdie(e.target.value)} /></label>
-            <label className="small">$ per eagle <input id="s_be" className="w70" inputMode="decimal" value={bEagle} onChange={(e) => setBEagle(e.target.value)} /></label>
+            <label className="small">{cur(d)} per birdie <input id="s_bb" className="w70" inputMode="decimal" value={bBirdie} onChange={(e) => setBBirdie(e.target.value)} /></label>
+            <label className="small">{cur(d)} per eagle <input id="s_be" className="w70" inputMode="decimal" value={bEagle} onChange={(e) => setBEagle(e.target.value)} /></label>
           </div>
           <span className="small muted">Real (gross) birdies only. Everyone else in the game pays whoever made it, whether or not the skin is won{buggy ? ", and it goes to that player, not the buggy" : ""}. Shows as its own Birdies game.{hasBirdies ? " This round already has a Birdies game, so leave this off unless it's a different group." : ""}</span>
         </div>
@@ -854,8 +861,8 @@ function VegasForm({ d, done }: { d: RoundData; done: () => void }) {
         </>
       )}
       {four.length === 4 && !ready && <p className="err">Pick four different players.</p>}
-      {pz.money && <label className="bigstake">$ per point <input id="v_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
-      {pz.money && <span className="small muted">Each player on the losing side pays one player on the winning side: 20 points at $1 is $20 each.</span>}
+      {pz.money && <label className="bigstake">{cur(d)} per point <input id="v_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
+      {pz.money && <span className="small muted">Each player on the losing side pays one player on the winning side: 20 points at {money(d, 1)} a point is {money(d, 20)} each.</span>}
       <button className="primary big" disabled={!ready} onClick={save}>{free ? "Add Vegas (free pick)" : "Add Vegas"}</button>
       <More summary={`${net ? "Net" : "Gross"} · ${flip ? "birdie flips" : "no birdie flip"}`}>
       <div className="seg" role="group" aria-label="Gross or net">
@@ -923,8 +930,8 @@ function GroupForm({ d, done, kind }: { d: RoundData; done: () => void; kind: "s
       {!ready && <p className="err">{kind === "sixes" ? "Sixes needs exactly 4 players in the group." : "6-Point Split needs exactly 3 players in the group."}</p>}
       {pz.money && <label className="bigstake">{kind === "sixes" ? "$ per six holes" : "$ per point"} <input id={`${kind}_stake`} inputMode="decimal" value={stake} onChange={(ev) => setStake(ev.target.value)} /></label>}
       {pz.money && <span className="small muted">{kind === "sixes"
-        ? `Each player on the losing pair pays one player on the winning pair: ${money(num(stake))} each per six holes. A halved six pays nothing.`
-        : `At the end, each pair settles the difference in points: 10 points apart at ${money(num(stake))} is ${money(10 * num(stake))}.`}</span>}
+        ? `Each player on the losing pair pays one player on the winning pair: ${money(d, num(stake))} each per six holes. A halved six pays nothing.`
+        : `At the end, each pair settles the difference in points: 10 points apart at ${money(d, num(stake))} is ${money(d, 10 * num(stake))}.`}</span>}
       <button className="primary big" disabled={!ready} onClick={save}>Add {kind === "sixes" ? "Sixes" : "6-Point Split"}</button>
       <More summary={net ? "Net" : "Gross"}>
         <div className="seg" role="group" aria-label="Gross or net">
@@ -948,7 +955,7 @@ function SixesBody({ cfg, d }: { cfg: SixesConfig; d: RoundData }) {
   };
   return (
     <>
-      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} each per six holes`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · best ball</div>
+      <div className="small muted">{stakeTxt(cfg, `${money(d, cfg.stake)} each per six holes`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · best ball</div>
       <div className="tbl">
         {legs.map((l) => (
           <div key={l.leg} className="tr sixrow">
@@ -968,7 +975,7 @@ function SplitBody({ cfg, d }: { cfg: SplitConfig; d: RoundData }) {
   const last = r.holes.filter((h) => h.points).slice(-1)[0];
   return (
     <>
-      <div className="small muted">{stakeTxt(cfg, `${money(cfg.stake)} a point`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · 4-2-0</div>
+      <div className="small muted">{stakeTxt(cfg, `${money(d, cfg.stake)} a point`)} · {cfg.net ? `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}` : "gross"} · 4-2-0</div>
       <div className="tbl">
         <div className="tr th srow"><span>Player</span><span className="num">Points</span>{!cfg.prize && <span className="num">Money</span>}</div>
         {rows.map((x) => {
@@ -976,7 +983,7 @@ function SplitBody({ cfg, d }: { cfg: SplitConfig; d: RoundData }) {
           return (
             <div key={x.id} className="tr srow">
               <span>{d.nameOf(x.id)}</span><span className="num b">{x.pts}</span>
-              {!cfg.prize && <span className={`num ${m > 0 ? "pos" : m < 0 ? "neg" : "muted"}`}>{m > 0 ? "+" : m < 0 ? "−" : ""}{money(Math.abs(m))}</span>}
+              {!cfg.prize && <span className={`num ${m > 0 ? "pos" : m < 0 ? "neg" : "muted"}`}>{m > 0 ? "+" : m < 0 ? "−" : ""}{money(d, Math.abs(m))}</span>}
             </div>
           );
         })}
@@ -1028,9 +1035,9 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
         </div>
       )}
       {pz.money && <div className="row gap wrap">
-        <label className="small">Front $ <input id="t_sf" className="w70" inputMode="decimal" value={sf} onChange={(e) => setSf(e.target.value)} /></label>
-        <label className="small">Back $ <input id="t_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
-        <label className="small">Overall $ <input id="t_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
+        <label className="small">Front {cur(d)} <input id="t_sf" className="w70" inputMode="decimal" value={sf} onChange={(e) => setSf(e.target.value)} /></label>
+        <label className="small">Back {cur(d)} <input id="t_sb" className="w70" inputMode="decimal" value={sb} onChange={(e) => setSb(e.target.value)} /></label>
+        <label className="small">Overall {cur(d)} <input id="t_so" className="w70" inputMode="decimal" value={so} onChange={(e) => setSo(e.target.value)} /></label>
       </div>}
       {a && b && a !== b && !(tOk(a) && tOk(b)) && <p className="err">Targets are gross scores for nine holes, between 27 and 99.</p>}
       <button className="primary big" disabled={!ready} onClick={save}>Add target bet</button>
@@ -1052,8 +1059,8 @@ function BonusForm({ d, done }: { d: RoundData; done: () => void }) {
       <PlayerPicker d={d} sel={sel} setSel={setSel} />
       {pz.money ? (
         <div className="row gap wrap">
-          <label className="small">$ per birdie <input id="b_b" className="w70" inputMode="decimal" value={birdie} onChange={(e) => setBirdie(e.target.value)} /></label>
-          <label className="small">$ per eagle <input id="b_e" className="w70" inputMode="decimal" value={eagle} onChange={(e) => setEagle(e.target.value)} /></label>
+          <label className="small">{cur(d)} per birdie <input id="b_b" className="w70" inputMode="decimal" value={birdie} onChange={(e) => setBirdie(e.target.value)} /></label>
+          <label className="small">{cur(d)} per eagle <input id="b_e" className="w70" inputMode="decimal" value={eagle} onChange={(e) => setEagle(e.target.value)} /></label>
         </div>
       ) : <span className="small muted">Most birdies wins; an eagle counts as two.</span>}
       <span className="small muted">Gross scores{pz.money ? ". Every other player in this game pays the amount to whoever makes it" : ""}. A hole-in-one or albatross counts as an eagle.</span>
@@ -1088,7 +1095,7 @@ function PotForm({ d, kind, done }: { d: RoundData; kind: "stableford" | "stroke
   return (
     <>
       <PlayerPicker d={d} sel={sel} setSel={setSel} />
-      {pz.money && <label className="bigstake">Entry $ each <input id="p_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
+      {pz.money && <label className="bigstake">Entry {cur(d)} each <input id="p_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
       <span className="small muted">{kind === "stableford" ? "Most points" : "Lowest net score"} {pz.money ? "takes the pot. Ties split it." : "wins."}</span>
       <button className="primary big" disabled={sel.length < 2} onClick={save}>Add {kind === "stableford" ? "Stableford" : "net medal"}</button>
       <More summary={`${allow}% handicap${basis === "low" ? " off the lowest" : ""}${pz.money ? "" : pz.rule === "last" ? " · last place buys" : " · everyone behind buys"}`}>

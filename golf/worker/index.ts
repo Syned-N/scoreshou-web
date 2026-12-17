@@ -17,6 +17,7 @@ import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } fr
 /** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
 import { verifyIdToken, verifyFacebook, AuthError, GOOGLE, APPLE, type Fetcher as UrlGet, type Identity } from "./oidc";
 import { netMismatch, settleRound, type Course, type GameRow, type PlayerLite, type Scores } from "../src/engine";
+import { currencyOr, isCurrency, isPayMethod, safeLink, type PayMethod } from "../src/engine/money";
 
 export interface Env {
   DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; SCAN_DAILY_CAP?: string; STAGE?: string;
@@ -102,6 +103,12 @@ function ensureSchema(db: D1Database) {
     // Columns added after launch. "duplicate column" means it's already there.
     .then(() => db.prepare("ALTER TABLE rounds ADD COLUMN start_hole INTEGER NOT NULL DEFAULT 1").run().catch(() => null))
     .then(() => db.prepare("ALTER TABLE scans ADD COLUMN ip TEXT").run().catch(() => null))
+    // Rounds outside Singapore: the round's currency, and how each player is paid (PayNow, bank, link or cash).
+    .then(() => Promise.all([
+      "ALTER TABLE rounds ADD COLUMN currency TEXT NOT NULL DEFAULT 'SGD'",
+      "ALTER TABLE users ADD COLUMN pay_method TEXT", "ALTER TABLE users ADD COLUMN pay_detail TEXT", "ALTER TABLE users ADD COLUMN home_currency TEXT",
+      "ALTER TABLE round_players ADD COLUMN pay_method TEXT", "ALTER TABLE round_players ADD COLUMN pay_detail TEXT",
+    ].map((q) => db.prepare(q).run().catch(() => null))))
     .catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
@@ -130,7 +137,26 @@ const GAME_TYPES = new Set(["match", "skins", "stableford", "stroke", "bonus", "
 
 /* ------------------------------------------------------------------ data access */
 
-interface User { id: string; display_name: string; handicap: number | null; paynow: string | null }
+interface User { id: string; display_name: string; handicap: number | null; paynow: string | null; pay_method: PayMethod | null; pay_detail: string | null; home_currency: string | null }
+/** How a player is paid. paynow keeps its own column (older rows and the PayNow QR); bank and link details go in pay_detail. */
+interface Pay { paynow: string | null; pay_method: PayMethod | null; pay_detail: string | null }
+const NO_PAY: Pay = { paynow: null, pay_method: null, pay_detail: null };
+/** Reads pay_method and pay_detail (or an older client's bare paynow) from a request body. undefined = not sent. */
+function payIn(b: { pay_method?: unknown; pay_detail?: unknown; paynow?: unknown } | null | undefined): Pay | undefined {
+  if (!b || (b.pay_method === undefined && b.paynow === undefined)) return undefined;
+  if (b.pay_method === undefined || b.pay_method === null || b.pay_method === "") {
+    const pn = str(b.paynow, 20, "PayNow", false);
+    return { paynow: pn, pay_method: pn ? "paynow" : null, pay_detail: null };
+  }
+  if (!isPayMethod(b.pay_method)) fail(400, "Pay by PayNow, bank transfer, payment link or cash");
+  const m = b.pay_method as PayMethod;
+  if (m === "cash") return { paynow: null, pay_method: m, pay_detail: null };
+  if (m === "paynow") { const pn = str(b.pay_detail ?? b.paynow, 20, "PayNow", false); return { paynow: pn, pay_method: m, pay_detail: null }; }
+  const d = str(b.pay_detail, 120, m === "bank" ? "Bank details" : "Payment link", false);
+  if (m === "link" && d && !safeLink(d)) fail(400, "A payment link must start with https://");
+  return { paynow: null, pay_method: m, pay_detail: d };
+}
+const payOf = (u: Pay): Pay => ({ paynow: u.paynow, pay_method: u.pay_method ?? (u.paynow ? "paynow" : null), pay_detail: u.pay_detail });
 interface RoundRow { id: string; created_by: string; status: string; rev: number; invite_code: string }
 
 async function auth(req: Request, env: Env): Promise<User> {
@@ -138,7 +164,7 @@ async function auth(req: Request, env: Env): Promise<User> {
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
   if (token.length < 20) fail(401, "Not signed in on this phone");
   const u = await env.DB.prepare(
-    "SELECT id, display_name, handicap, paynow FROM users WHERE token_hash = ?1 OR id = (SELECT user_id FROM devices WHERE token_hash = ?1)")
+    "SELECT id, display_name, handicap, paynow, pay_method, pay_detail, home_currency FROM users WHERE token_hash = ?1 OR id = (SELECT user_id FROM devices WHERE token_hash = ?1)")
     .bind(await sha256(token)).first<User>();
   return u ?? fail(401, "This phone's sign-in isn't recognised. Set your name again.");
 }
@@ -164,7 +190,8 @@ async function playerIn(env: Env, pid: string) {
 async function roundState(env: Env, rid: string) {
   const [r, p, s, g, pay] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM rounds WHERE id = ?").bind(rid),
-    env.DB.prepare("SELECT * FROM round_players WHERE round_id = ? ORDER BY flight, created_at, rowid").bind(rid),
+    // A linked player's home currency comes from their account (guests have none).
+    env.DB.prepare("SELECT rp.*, u.home_currency FROM round_players rp LEFT JOIN users u ON u.id = rp.user_id WHERE rp.round_id = ? ORDER BY rp.flight, rp.created_at, rp.rowid").bind(rid),
     env.DB.prepare("SELECT player_id, hole, strokes FROM scores WHERE round_id = ?").bind(rid),
     env.DB.prepare("SELECT * FROM games WHERE round_id = ? ORDER BY created_at, rowid").bind(rid),
     env.DB.prepare("SELECT * FROM payments WHERE round_id = ? ORDER BY created_at, rowid").bind(rid),
@@ -188,33 +215,35 @@ async function newInviteCode(env: Env): Promise<string> {
   return fail(500, "Couldn't make an invite code. Try again.");
 }
 
-interface GuestIn { name?: unknown; handicap?: unknown; flight?: unknown; user_id?: unknown }
+interface GuestIn { name?: unknown; handicap?: unknown; flight?: unknown; user_id?: unknown; pay_method?: unknown; pay_detail?: unknown; paynow?: unknown }
 /** A handicap from the phone: blank is 0; anything else must be a number from -10 to 54. */
 const hcpIn = (v: unknown): number => {
   if (v == null || v === "") return 0;
   return numOrNull(v, -10, 54) ?? fail(400, "Handicap must be a number from -10 to 54");
 };
-const guestRow = (env: Env, rid: string, g: GuestIn, userId: string | null = null, paynow: string | null = null) =>
-  env.DB.prepare("INSERT INTO round_players (id, round_id, user_id, name, handicap, flight, paynow, created_at) VALUES (?,?,?,?,?,?,?,?)")
+const guestRow = (env: Env, rid: string, g: GuestIn, userId: string | null = null, pay: Pay = NO_PAY) =>
+  env.DB.prepare("INSERT INTO round_players (id, round_id, user_id, name, handicap, flight, paynow, pay_method, pay_detail, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
     .bind(uuid(), rid, userId, str(g.name, 40, "Name"), hcpIn(g.handicap),
-      Math.max(1, Math.min(20, Math.round(Number(g.flight) || 1))), paynow, now());
+      Math.max(1, Math.min(20, Math.round(Number(g.flight) || 1))), pay.paynow, pay.pay_method, pay.pay_detail, now());
+/** A guest's own method, as the organiser chose it when adding them; a linked account brings its own. */
+const guestPay = (g: GuestIn, uid: string | null, linked: Map<string, Pay>): Pay => (uid ? linked.get(uid) ?? NO_PAY : payIn(g) ?? NO_PAY);
 
 /**
  * Players added with an account: only people the organiser has already played a round with, each once.
  * Returns the account's PayNow for each, so the new row matches what joining by link would give.
  * Never matches by name: the phone must send the account id it got from /api/recent-players.
  */
-async function knownAccounts(env: Env, me: User, list: GuestIn[], already: Set<string>): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
+async function knownAccounts(env: Env, me: User, list: GuestIn[], already: Set<string>): Promise<Map<string, Pay>> {
+  const out = new Map<string, Pay>();
   for (const g of list) {
     if (g.user_id == null || g.user_id === "") continue;
     const uid = String(g.user_id);
     if (uid === me.id || already.has(uid) || out.has(uid)) fail(409, `${String(g.name || "That player")} is already in this round`);
     const ok = await env.DB.prepare(
-      "SELECT u.paynow FROM round_players a JOIN round_players b ON a.round_id = b.round_id JOIN users u ON u.id = b.user_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1")
-      .bind(me.id, uid).first<{ paynow: string | null }>()
+      "SELECT u.paynow, u.pay_method, u.pay_detail FROM round_players a JOIN round_players b ON a.round_id = b.round_id JOIN users u ON u.id = b.user_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1")
+      .bind(me.id, uid).first<Pay>()
       ?? fail(403, "You can only add an account you've played a round with. Send them the invite link instead.");
-    out.set(uid, ok.paynow);
+    out.set(uid, payOf(ok));
   }
   return out;
 }
@@ -230,9 +259,10 @@ const on = (method: string, pattern: string, h: Handler) =>
 on("POST", "/api/me", async ({ env, body }) => {
   const name = str(body?.name, 40, "Name")!;
   const token = randomString(40, TOKEN_ALPHA);
-  const user = { id: uuid(), display_name: name, handicap: numOrNull(body?.handicap, -10, 54), paynow: str(body?.paynow, 20, "PayNow", false) };
-  await env.DB.prepare("INSERT INTO users (id, token_hash, display_name, handicap, paynow, created_at) VALUES (?,?,?,?,?,?)")
-    .bind(user.id, await sha256(token), user.display_name, user.handicap, user.paynow, now()).run();
+  const pay = payIn(body) ?? NO_PAY;
+  const user = { id: uuid(), display_name: name, handicap: numOrNull(body?.handicap, -10, 54), ...pay, home_currency: isCurrency(body?.home_currency) ? body.home_currency : null };
+  await env.DB.prepare("INSERT INTO users (id, token_hash, display_name, handicap, paynow, pay_method, pay_detail, home_currency, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+    .bind(user.id, await sha256(token), user.display_name, user.handicap, user.paynow, user.pay_method, user.pay_detail, user.home_currency, now()).run();
   return { token, profile: user };
 });
 on("GET", "/api/me", async ({ req, env }) => auth(req, env));
@@ -356,19 +386,22 @@ on("PATCH", "/api/me", async ({ req, env, body }) => {
   const me = await auth(req, env);
   const name = body.display_name !== undefined ? str(body.display_name, 40, "Name")! : me.display_name;
   const hcp = body.handicap !== undefined ? numOrNull(body.handicap, -10, 54) : me.handicap;
-  const pn = body.paynow !== undefined ? str(body.paynow, 20, "PayNow", false) : me.paynow;
-  await env.DB.prepare("UPDATE users SET display_name = ?, handicap = ?, paynow = ? WHERE id = ?").bind(name, hcp, pn, me.id).run();
-  // Fill PayNow into live rounds where this player hasn't set one yet, so payouts work straight away.
-  if (pn) await env.DB.prepare(
-    `UPDATE round_players SET paynow = ? WHERE user_id = ? AND paynow IS NULL AND round_id IN (SELECT id FROM rounds WHERE status = 'live')`).bind(pn, me.id).run();
-  return { id: me.id, display_name: name, handicap: hcp, paynow: pn };
+  const pay = payIn(body) ?? payOf(me);
+  const cur = body.home_currency !== undefined ? (isCurrency(body.home_currency) ? body.home_currency : null) : me.home_currency;
+  await env.DB.prepare("UPDATE users SET display_name = ?, handicap = ?, paynow = ?, pay_method = ?, pay_detail = ?, home_currency = ? WHERE id = ?")
+    .bind(name, hcp, pay.paynow, pay.pay_method, pay.pay_detail, cur, me.id).run();
+  // Fill the method into live rounds where this player hasn't set one yet, so payouts work straight away.
+  if (pay.pay_method) await env.DB.prepare(
+    `UPDATE round_players SET paynow = ?, pay_method = ?, pay_detail = ? WHERE user_id = ? AND paynow IS NULL AND pay_method IS NULL AND round_id IN (SELECT id FROM rounds WHERE status = 'live')`)
+    .bind(pay.paynow, pay.pay_method, pay.pay_detail, me.id).run();
+  return { id: me.id, display_name: name, handicap: hcp, ...pay, home_currency: cur };
 });
 
 // --- rounds
 on("GET", "/api/rounds", async ({ req, env }) => {
   const me = await auth(req, env);
   const { results } = await env.DB.prepare(
-    `SELECT id, name, played_on, course_name, status, invite_code, created_by, created_at,
+    `SELECT id, name, played_on, course_name, status, invite_code, created_by, created_at, currency,
             CASE WHEN status = 'finished' AND EXISTS (SELECT 1 FROM round_players x WHERE x.round_id = rounds.id AND x.user_id = ?1)
                  THEN COALESCE((SELECT SUM(CASE WHEN p.to_player = rp.id THEN p.amount ELSE -p.amount END) FROM payments p JOIN round_players rp ON rp.round_id = p.round_id AND rp.user_id = ?1
               WHERE p.round_id = rounds.id AND (p.to_player = rp.id OR p.from_player = rp.id)), 0) END AS my_net
@@ -383,8 +416,8 @@ on("GET", "/api/stats", async ({ req, env }) => {
   const me = await auth(req, env);
   const nets = await env.DB.prepare(
     `SELECT COALESCE((SELECT SUM(CASE WHEN p.to_player = rp.id THEN p.amount ELSE -p.amount END) FROM payments p JOIN round_players rp ON rp.round_id = p.round_id AND rp.user_id = ?1
-              WHERE p.round_id = rounds.id AND (p.to_player = rp.id OR p.from_player = rp.id)), 0) AS net
-       FROM rounds WHERE status = 'finished' AND id IN (SELECT round_id FROM round_players WHERE user_id = ?1)`).bind(me.id).all<{ net: number }>();
+              WHERE p.round_id = rounds.id AND (p.to_player = rp.id OR p.from_player = rp.id)), 0) AS net, currency
+       FROM rounds WHERE status = 'finished' AND id IN (SELECT round_id FROM round_players WHERE user_id = ?1)`).bind(me.id).all<{ net: number; currency: string | null }>();
   const v = nets.results.map((r) => Number(r.net) || 0);
   const pz = await env.DB.prepare(
     `SELECT pz.prize, pz.buyers, pz.winners, rp.id AS me FROM prizes pz
@@ -399,10 +432,15 @@ on("GET", "/api/stats", async ({ req, env }) => {
     if (won) tally[k].won++; if (bought) tally[k].bought++;
   });
   const round2 = (n: number) => Math.round(n * 100) / 100;
+  // Money is never added across currencies: one line per currency played in.
+  const by = new Map<string, number[]>();
+  nets.results.forEach((r) => { const c = currencyOr(r.currency); by.set(c, [...(by.get(c) || []), Number(r.net) || 0]); });
   return {
-    rounds: v.length, net: round2(v.reduce((a, b) => a + b, 0)),
-    won: v.filter((n) => n > 0).length, lost: v.filter((n) => n < 0).length,
-    best: v.length ? round2(Math.max(...v)) : 0, worst: v.length ? round2(Math.min(...v)) : 0,
+    rounds: v.length, won: v.filter((n) => n > 0).length, lost: v.filter((n) => n < 0).length,
+    money: [...by].map(([currency, xs]) => ({
+      currency, rounds: xs.length, net: round2(xs.reduce((a, b) => a + b, 0)),
+      best: round2(Math.max(...xs)), worst: round2(Math.min(...xs)),
+    })).sort((a, b) => b.rounds - a.rounds),
     prizes: Object.values(tally),
   };
 });
@@ -416,18 +454,24 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
   const tee = str(body.tee_name, 30, "Tees", false);
   const rating = numOrNull(body.course_rating, 50, 90), slope = numOrNull(body.slope, 55, 155);
   const guests: GuestIn[] = Array.isArray(body.guests) ? body.guests.slice(0, 60) : [];
+  const currency = currencyOr(body.currency, me.home_currency || undefined);
 
   // Shared course library: reuse an identical card, add any new tee to it.
   let courseId: string | null = null;
   const same = await env.DB.prepare("SELECT id, tees FROM courses WHERE lower(name) = lower(?) AND par = ? AND si = ?")
     .bind(courseName, JSON.stringify(par), JSON.stringify(si)).first<{ id: string; tees: string }>();
-  const teeObj = tee ? { name: tee, rating, slope, length: null } : null;
+  // The chosen tee keeps the length (and its unit) the card gave it, if the phone sent the card's tees.
+  const fromCard = (Array.isArray(body.tees) ? body.tees : []).find((t: { name?: unknown }) => typeof t?.name === "string" && tee && t.name.toLowerCase() === tee.toLowerCase());
+  const teeObj = tee ? { name: tee, rating, slope, length: numOrNull(fromCard?.length, 50, 9999), ...(fromCard?.unit === "m" || fromCard?.unit === "yd" ? { unit: fromCard.unit } : {}) } : null;
   const stmts: D1PreparedStatement[] = [];
   if (same) {
     courseId = same.id;
-    const tees = JSON.parse(same.tees) as { name: string }[];
-    if (teeObj && !tees.some((t) => t.name.toLowerCase() === tee!.toLowerCase()))
+    const tees = JSON.parse(same.tees) as { name: string; length?: number | null }[];
+    const known = teeObj && tees.find((t) => t.name.toLowerCase() === tee!.toLowerCase());
+    if (teeObj && !known)
       stmts.push(env.DB.prepare("UPDATE courses SET tees = ? WHERE id = ?").bind(JSON.stringify([...tees, teeObj]), courseId));
+    else if (known && !known.length && teeObj!.length) // a tee saved without its length gets it from this card
+      stmts.push(env.DB.prepare("UPDATE courses SET tees = ? WHERE id = ?").bind(JSON.stringify(tees.map((t) => (t === known ? { ...t, length: teeObj!.length, ...("unit" in teeObj! ? { unit: (teeObj as { unit?: string }).unit } : {}) } : t))), courseId));
   } else {
     courseId = uuid();
     const presetTees = Array.isArray(body.tees) ? body.tees.slice(0, 8) : [];
@@ -439,13 +483,13 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
   const rid = uuid();
   const code = await newInviteCode(env);
   stmts.push(env.DB.prepare(
-    `INSERT INTO rounds (id, name, played_on, course_name, par, si, status, invite_code, created_by, created_at, tee_name, course_rating, slope, course_id)
-     VALUES (?,?,?,?,?,?,'live',?,?,?,?,?,?,?)`)
-    .bind(rid, name, playedOn, courseName, JSON.stringify(par), JSON.stringify(si), code, me.id, now(), tee, rating, slope, courseId));
+    `INSERT INTO rounds (id, name, played_on, course_name, par, si, status, invite_code, created_by, created_at, tee_name, course_rating, slope, course_id, currency)
+     VALUES (?,?,?,?,?,?,'live',?,?,?,?,?,?,?,?)`)
+    .bind(rid, name, playedOn, courseName, JSON.stringify(par), JSON.stringify(si), code, me.id, now(), tee, rating, slope, courseId, currency));
   if (body.start_hole === 10) stmts.push(env.DB.prepare("UPDATE rounds SET start_hole = 10 WHERE id = ?").bind(rid));
-  stmts.push(guestRow(env, rid, { name: me.display_name, handicap: me.handicap ?? 0, flight: body.my_flight }, me.id, me.paynow));
+  stmts.push(guestRow(env, rid, { name: me.display_name, handicap: me.handicap ?? 0, flight: body.my_flight }, me.id, payOf(me)));
   const linked = await knownAccounts(env, me, guests, new Set());
-  guests.forEach((g) => { const uid = g.user_id ? String(g.user_id) : null; stmts.push(guestRow(env, rid, g, uid, uid ? linked.get(uid) ?? null : null)); });
+  guests.forEach((g) => { const uid = g.user_id ? String(g.user_id) : null; stmts.push(guestRow(env, rid, g, uid, guestPay(g, uid, linked))); });
   await env.DB.batch(stmts);
   return { id: rid, invite_code: code };
 });
@@ -457,13 +501,23 @@ on("GET", "/api/rounds/:id", async ({ req, env, params, url }) => {
   return roundState(env, r.id);
 });
 
-// Organiser changes round settings (for now: which tee the group starts on).
+// Organiser changes round settings: which tee the group starts on, and the round's currency.
 on("PATCH", "/api/rounds/:id", async ({ req, env, params, body }) => {
   const me = await auth(req, env);
   const r = await roundFor(env, params[0], me);
   needOwner(r, "change the round");
-  if (body.start_hole !== 1 && body.start_hole !== 10) fail(400, "Start on hole 1 or 10");
-  await env.DB.batch([env.DB.prepare("UPDATE rounds SET start_hole = ? WHERE id = ?").bind(body.start_hole, r.id), bump(env, r.id)]);
+  const stmts: D1PreparedStatement[] = [];
+  if (body.start_hole !== undefined) {
+    if (body.start_hole !== 1 && body.start_hole !== 10) fail(400, "Start on hole 1 or 10");
+    stmts.push(env.DB.prepare("UPDATE rounds SET start_hole = ? WHERE id = ?").bind(body.start_hole, r.id));
+  }
+  if (body.currency !== undefined) {
+    if (!isCurrency(body.currency)) fail(400, "Pick a currency from the list");
+    needLive(r); // finished rounds keep the currency their transfers were saved in
+    stmts.push(env.DB.prepare("UPDATE rounds SET currency = ? WHERE id = ?").bind(body.currency, r.id));
+  }
+  if (!stmts.length) fail(400, "Nothing to change");
+  await env.DB.batch([...stmts, bump(env, r.id)]);
   return { ok: true };
 });
 
@@ -485,7 +539,7 @@ on("POST", "/api/rounds/:id/players", async ({ req, env, params, body }) => {
   if (!list.length) fail(400, "Add at least one name");
   const { results: inRound } = await env.DB.prepare("SELECT user_id FROM round_players WHERE round_id = ? AND user_id IS NOT NULL").bind(r.id).all<{ user_id: string }>();
   const linked = await knownAccounts(env, me, list, new Set(inRound.map((x) => x.user_id)));
-  await env.DB.batch([...list.map((g) => { const uid = g.user_id ? String(g.user_id) : null; return guestRow(env, r.id, g, uid, uid ? linked.get(uid) ?? null : null); }), bump(env, r.id)]);
+  await env.DB.batch([...list.map((g) => { const uid = g.user_id ? String(g.user_id) : null; return guestRow(env, r.id, g, uid, guestPay(g, uid, linked)); }), bump(env, r.id)]);
   return { ok: true };
 });
 
@@ -499,10 +553,11 @@ on("PATCH", "/api/players/:id", async ({ req, env, params, body }) => {
     await env.DB.batch([env.DB.prepare("UPDATE round_players SET user_id = NULL WHERE id = ?").bind(p.id), bump(env, r.id)]);
     return { ok: true };
   }
+  const pay = payIn(body) ?? NO_PAY;
   await env.DB.batch([
-    env.DB.prepare("UPDATE round_players SET name = ?, handicap = ?, flight = ?, paynow = ? WHERE id = ?").bind(
+    env.DB.prepare("UPDATE round_players SET name = ?, handicap = ?, flight = ?, paynow = ?, pay_method = ?, pay_detail = ? WHERE id = ?").bind(
       str(body.name, 40, "Name"), hcpIn(body.handicap),
-      Math.max(1, Math.min(20, Math.round(Number(body.flight) || 1))), str(body.paynow, 20, "PayNow", false), p.id),
+      Math.max(1, Math.min(20, Math.round(Number(body.flight) || 1))), pay.paynow, pay.pay_method, pay.pay_detail, p.id),
     bump(env, r.id),
   ]);
   return { ok: true };
@@ -609,10 +664,10 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
   const lite: PlayerLite[] = ps.map((p) => ({ id: p.id, name: p.name, handicap: Number(p.handicap) }));
   const scores: Scores = Object.fromEntries(ps.map((p) => [p.id, Array<number | null>(18).fill(null)]));
   (st.scores as { player_id: string; hole: number; strokes: number }[]).forEach((x) => { if (scores[x.player_id]) scores[x.player_id][x.hole - 1] = x.strokes; });
-  const round = st.round as { par: unknown[]; si: unknown[]; start_hole?: number };
+  const round = st.round as { par: unknown[]; si: unknown[]; start_hole?: number; currency?: string };
   const course: Course = { par: round.par.map(Number), si: round.si.map(Number), start: round.start_hole === 10 ? 10 : 1 };
   const names = new Map(ps.map((p) => [p.id, p.name]));
-  const mine = settleRound(st.games as unknown as GameRow[], lite, course, scores, (id) => names.get(id) || "?");
+  const mine = settleRound(st.games as unknown as GameRow[], lite, course, scores, (id) => names.get(id) || "?", currencyOr(round.currency));
 
   const sent = (Array.isArray(body.transfers) ? body.transfers : []).map((x: { from?: unknown; to?: unknown; amount?: unknown }) => ({ from: String(x?.from), to: String(x?.to), amount: Number(x?.amount) }));
   const off = netMismatch(sent, mine.transfers, lite.map((p) => p.id));
@@ -712,15 +767,22 @@ on("POST", "/api/join/:code", async ({ req, env, params, body }) => {
   const r = await env.DB.prepare("SELECT id, status FROM rounds WHERE invite_code = ?").bind(code).first<{ id: string; status: string }>() ?? fail(404, "No round with that code");
   if (await env.DB.prepare("SELECT 1 FROM round_players WHERE round_id = ? AND user_id = ?").bind(r.id, me.id).first()) return { id: r.id };
   if (body.player) {
-    const res = await env.DB.prepare("UPDATE round_players SET user_id = ?, paynow = COALESCE(paynow, ?) WHERE id = ? AND round_id = ? AND user_id IS NULL")
-      .bind(me.id, me.paynow, String(body.player), r.id).run();
+    // The organiser may already have set how this guest is paid; keep that, otherwise bring the account's own.
+    const mine = payOf(me);
+    const res = await env.DB.prepare(
+      `UPDATE round_players SET user_id = ?1,
+          paynow = CASE WHEN pay_method IS NULL AND paynow IS NULL THEN ?2 ELSE paynow END,
+          pay_detail = CASE WHEN pay_method IS NULL AND paynow IS NULL THEN ?3 ELSE pay_detail END,
+          pay_method = CASE WHEN pay_method IS NULL AND paynow IS NULL THEN ?4 ELSE pay_method END
+        WHERE id = ?5 AND round_id = ?6 AND user_id IS NULL`)
+      .bind(me.id, mine.paynow, mine.pay_detail, mine.pay_method, String(body.player), r.id).run();
     if (!res.meta.changes) fail(409, "That player has already been claimed. Ask the organiser to unlink it if it's you.");
     await bump(env, r.id).run();
   } else {
     // After the round, people may still claim their own player (to mark transfers paid or received), but nobody new joins.
     if (r.status !== "live") fail(409, "This round is finished, so new players can't join. If you played, pick your name from the list.");
     const name = body.name ? str(body.name, 40, "Name")! : me.display_name;
-    await env.DB.batch([guestRow(env, r.id, { name, handicap: me.handicap ?? 0, flight: 1 }, me.id, me.paynow), bump(env, r.id)]);
+    await env.DB.batch([guestRow(env, r.id, { name, handicap: me.handicap ?? 0, flight: 1 }, me.id, payOf(me)), bump(env, r.id)]);
   }
   return { id: r.id };
 });

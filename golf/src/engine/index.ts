@@ -1,3 +1,4 @@
+import { settleView } from "./settle";
 // GolfShou game engine. Pure functions only: scores in, results and money flows out.
 // Every game reads the same gross scores; strokes are applied per game.
 
@@ -730,15 +731,16 @@ export interface Settlement { net: Record<string, number>; transfers: Transfer[]
  * Everything that is locked in when a round finishes: each player's net, the transfers that clear it, and who buys each prize.
  * The phone and the server both call this, so the server can check the phone's numbers against the saved scores.
  */
-export function settleRound(games: GameRow[], players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string = (id) => id): Settlement {
-  const flows = games.flatMap((g) => gameFlows(g, players, course, scores, nameOf));
-  const net = netBalances(flows, players.map((p) => p.id), false);
+export function settleRound(games: GameRow[], players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string = (id) => id, currency = "SGD"): Settlement {
+  // Balances in the round's currency units (whole dong for VND), rounded so they still add up to zero.
+  const net = settleView(games, players, course, scores, nameOf, currency, false).balances;
   const prizes = games.flatMap((g) => {
     const r = prizeResult(g, players, course, scores, nameOf);
     return r && r.started ? [{ prize: r.prize, buyers: r.buyers, winners: r.winners }] : [];
   });
   return { net, transfers: minimiseTransfers(net), prizes };
 }
+export { settleView } from "./settle";
 
 /** Players whose net differs between two sets of transfers by a cent or more. */
 export function netMismatch(a: Transfer[], b: Transfer[], ids: string[]): string[] {

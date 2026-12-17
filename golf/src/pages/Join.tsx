@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { TopBar } from "../App";
+import BottomNav from "../lib/BottomNav";
 
 interface Preview {
   id: string; name: string; course_name: string; played_on: string; status: string; already_member: boolean;
@@ -37,6 +38,7 @@ export default function Join() {
   return (
     <>
       <TopBar title="Join round" back="/" />
+      <BottomNav active={null} />
       <div className="page narrow">
         {pv === undefined ? <p className="muted">Looking up {code}…</p> : pv === null ? (
           <div className="card stack"><b>No round with code {code}</b><p className="muted">Check the code with whoever sent it. Codes are 6 letters and numbers.</p></div>

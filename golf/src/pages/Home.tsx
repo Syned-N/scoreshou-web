@@ -4,7 +4,11 @@ import { INSTALL_PARAM, isIOS, isStandalone } from "../lib/install";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
-import { gameFlows, netBalances, playOrder, type Scores } from "../engine";
+import { playOrder, type Scores } from "../engine";
+import { settleView } from "../engine/settle";
+import { currencyOr, signedMoney } from "../engine/money";
+import { EmptyState, Keeper, Scene, Wordmark } from "../lib/brand";
+import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
 import { TopBar } from "../App";
 import Avatar from "../lib/Avatar";
 
@@ -37,18 +41,25 @@ export default function Home() {
   }, [toast]);
 
   const liveRound = rounds?.find((r) => r.status === "live");
+  useEffect(() => { if (rounds) rememberLiveRound(liveRound?.id ?? null); }, [rounds, liveRound?.id]);
   const past = rounds?.filter((r) => r !== liveRound);
   const [joining, setJoining] = useState(false);
-  const needsProfile = profile && (!profile.paynow || profile.handicap == null);
+  const needsProfile = profile && ((!profile.paynow && !profile.pay_method) || profile.handicap == null);
 
   return (
     <>
-      <TopBar title="Rounds" right={<Link to="/profile" className="chip"><Avatar name={profile?.display_name || "?"} /><span className="ellipsis">{profile?.display_name || "Profile"}</span></Link>} />
-      <div className="page">
+      <Scene name="home" />
+      <TopBar title="Home" right={<Link to="/profile" className="chip" aria-label="Your profile and settings"><Avatar name={profile?.display_name || "?"} /><span className="ellipsis">{profile?.display_name || "Profile"}</span></Link>} />
+      <div className="page has-nav">
+        <div className="homehead">
+          <Wordmark size="md" />
+          <Keeper mood="focused" size={112} />
+        </div>
+        <h2 className="sect">Rounds</h2>
         {/* The round in progress always comes first. */}
         {liveRound && <LiveCard r={liveRound} uid={profile!.id} />}
         {needsProfile && (
-          <Link to="/profile" className="notice block">Add your handicap and PayNow number so rounds can set strokes and payouts for you.</Link>
+          <Link to="/profile" className="notice block">Add your handicap and how friends pay you, so rounds can set strokes and payouts for you.</Link>
         )}
         {showInstall && (
           <div className="card stack">
@@ -86,24 +97,26 @@ export default function Home() {
         {past && past.length > 0 && <PlayAgain r={past[0]} uid={profile!.id} live={liveRound} />}
 
         <h2>{liveRound ? "Other rounds" : "Your rounds"}</h2>
-        {past == null ? <p className="muted">Loading…</p> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
-          <div className="card muted">No rounds yet. Start one, or open the invite link a friend sent you.</div>
+        {past == null ? <EmptyState mood="focused" title="Loading your rounds…" /> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
+          <EmptyState title="No rounds yet">Start one with New round, or open the invite link a friend sent you.</EmptyState>
         ) : (
           <div className="list">
-            {past.map((r) => (
+            {past.slice(0, 5).map((r) => (
               <Link key={r.id} to={`/r/${r.id}`} className="list-item">
                 <div className="grow min0">
                   <b className="ellipsis">{r.name}</b>
                   <span className="small muted ellipsis">{r.course_name} · {new Date(r.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
                 </div>
                 {r.status === "finished" && r.my_net != null
-                  ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{r.my_net > 0 ? "+" : r.my_net < 0 ? "−" : ""}${Math.abs(r.my_net).toLocaleString()}</span>
+                  ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{signedMoney(r.my_net, currencyOr(r.currency))}</span>
                   : <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
               </Link>
             ))}
           </div>
         )}
+        {past && past.some((r) => r.status === "finished") && <Link to="/rounds" className="btn ghost">All past rounds</Link>}
       </div>
+      <BottomNav active="home" />
     </>
   );
 }
@@ -128,11 +141,10 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
     if (me) {
       const lite = d.players.map((p) => ({ id: p.id, name: p.name, handicap: Number(p.handicap) }));
       const nameOf = (id: string) => lite.find((p) => p.id === id)?.name || "";
-      const flows = d.games.flatMap((g) => gameFlows(g, lite, course, scores, nameOf));
-      mine = netBalances(flows, lite.map((p) => p.id), false)[me.id] ?? 0;
+      mine = settleView(d.games, lite, course, scores, nameOf, currencyOr(d.round.currency), false).balances[me.id] ?? 0;
     }
   }
-  const money = (v: number) => { const a = Math.round(Math.abs(v) * 100) / 100; return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + a.toLocaleString(undefined, { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+  const money = (v: number) => signedMoney(v, currencyOr(d?.round.currency ?? r.currency));
   return (
     <section className="hero">
       <div className="row between">
@@ -140,13 +152,13 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
         {d && <span className="dim small">{d.players.length} players</span>}
       </div>
       <div className="min0">
-        <b className="big ellipsis" style={{ fontSize: 26 }}>{r.name}</b>
-        <span className="dim ellipsis">{r.course_name}</span>
+        <b className="big ellipsis livename">{r.course_name}</b>
+        <span className="dim ellipsis">{r.name}{d ? ` · ${d.players.map((p) => p.name.split(" ")[0]).join(", ")}` : ""}</span>
       </div>
       {d && (
         <div className="grid2">
-          <div className="stat"><div className="k">{hole ? "On hole" : "Holes"}</div><div className="v">{hole ?? "All in"}{hole && <span style={{ fontSize: 18 }}> of 18</span>}</div></div>
-          {mine != null && <div className="stat"><div className="k">You, so far</div><div className="v">{money(mine) || "$0"}</div></div>}
+          <div className="stat"><div className="k">{hole ? "Hole" : "Holes"}</div><div className="v">{hole ?? "All in"}{hole && <span className="of"> of 18</span>}</div></div>
+          {mine != null && <div className="stat"><div className="k">You so far</div><div className="v">{money(mine)}</div></div>}
         </div>
       )}
       <Link to={`/r/${r.id}?tab=score`} className="btn onhero">Continue scoring</Link>

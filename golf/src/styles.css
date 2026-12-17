@@ -1,17 +1,17 @@
 /* GolfShou V2 foundation · daylight first: Porcelain ground, white cards, Fairway green for go, Imperial Jade for the brand.
-   Night theme: Auto follows the phone, or the player picks Light / Night in Profile (src/lib/theme.ts sets data-theme). Barlow for UI, Barlow Condensed for every number.
+   Night theme: Auto follows the phone, or the player picks Light / Night in Profile (src/lib/theme.ts sets data-theme). Fonts: Inter, with tabular numbers (see the Modern Heritage block at the end).
    Layout: app bar on top, one column of cards, round tabs fixed to the bottom for the thumb. */
 :root {
   color-scheme: light;
   /* GolfShou V2 brand: Imperial Jade (identity), Fairway (action), Ember (events, artwork), Porcelain / Obsidian canvases, Antique Gold (artwork). */
   --jade: #10382B; --fairway: #0E6B45; --ember: #E8551C; --gold: #B89A5E;
   /* Semantic tokens. Light. Pairs checked for WCAG AA in the V2 contrast audit. */
-  --bg: #F6F5EF; --s1: #FFFFFF; --s2: #EEEFE8; --s3: #E2E5DC; --line: #DCE0D6; --edge: #78867C;
+  --bg: #F4ECE1; --s1: #FFFCF6; --s2: #F0E7DA; --s3: #E7DCCB; --line: #E2D5BF; --edge: #857A66;
   --ink: #17251D; --dim: #526158;
   --felt: #0E6B45; --felt2: #0A5236; --rail: #0A5236;
   --acc: #E8551C; --go: #0E6B45; --on-go: #FFFFFF; --pot: #7A5200; --pos: #0E6B45; --neg: #A52D38;
   --t-go: #E2EFE5; --t-pot: #FFF3D6; --t-bogey: #FBE9D9; --bogey: #6B3300; --t-neg: #F9DEDF; --neg-ink: #8E2430;
-  --t-prize: #E8E4F5; --prize: #3B2A7A; --solid: #17251D; --on-solid: #FFFFFF;
+  --t-prize: #E8E4F5; --prize: #3B2A7A; --solid: #10382B; --on-solid: #FFFFFF;
   --sel: #E2EFE5; --sel-ring: #0E6B45; --focus: #0E6B45;
   /* Orange is for events that matter only: birdie or better, a skin won, money changing hands. Small text uses --acc-ink. */
   --t-acc: #FDE7DC; --acc-ink: #A83C10;
@@ -20,8 +20,9 @@
   --g-bonus: #FFF1CF; --g-bonus-ink: #6E4A00; --g-vegas: #F7E0EE; --g-vegas-ink: #85205F; --g-sixes: #DDEFF8; --g-sixes-ink: #0B4E72; --g-split: #FBE4DF; --g-split-ink: #8A2B1B; --g-stableford: #ECE6FB; --g-stableford-ink: #4A2D9A;
   --g-stroke: #E5E9EF; --g-stroke-ink: #2F4257; --g-target: #F2E6DA; --g-target-ink: #683B19; --g-lunch: #ECEFD6; --g-lunch-ink: #4A5410;
   --hero: #10382B; --hero2: #0A281F; --hero-ink: #FFFFFF; --hero-dim: #CFE3D7; --hero-num: #FFFFFF; --hero-edge: transparent; --hero-glow: none; --hero-btn: #FFFFFF; --hero-btn-ink: #10382B;
-  --ui: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --num: "Barlow Condensed", "Arial Narrow", Barlow, sans-serif;
+  /* Primary buttons and active tabs: Imperial Jade in daylight. Gold: lines and decoration (--gold), text (--gold-ink, AA on parchment). */
+  --primary: #10382B; --on-primary: #FFFFFF; --gold-line: #CDB689; --gold-ink: #7A5F28; --hero-gold: #D4B97E;
+  /* Fonts: set in the Modern Heritage block at the end (Inter everywhere, Cormorant Garamond for the wordmark). */
   /* Type scale */
   --fs-hole: 52px; --fs-score: 30px; --fs-total: 46px; --fs-h1: 27px; --fs-card: 19px; --fs-name: 18px; --fs-body: 16px; --fs-small: 14px; --fs-tiny: 13px;
   /* 8px spacing system, 16px gutters, radii */
@@ -36,6 +37,7 @@
   --t-go: #294636; --t-pot: #3A2E0E; --t-bogey: #4A3112; --bogey: #FFD9A8; --t-neg: #4A2226; --neg-ink: #FFB8BD;
   --t-prize: #2A2440; --prize: #CFC4FF; --solid: #F5F6F0; --on-solid: #121A16;
   --sel: #294636; --sel-ring: #9AD8B1; --focus: #9AD8B1;
+  --primary: #0E6B45; --on-primary: #FFFFFF; --gold-line: #5E5033; --gold-ink: #D4B97E; --hero-gold: #D4B97E;
   --t-acc: #4A2412; --acc-ink: #FF9B70;
   --g-match: #1C2B44; --g-match-ink: #A9C7FF; --g-skins: #143D2A; --g-skins-ink: #7FE7B0; --g-buggy: #12383A; --g-buggy-ink: #84E0D9;
   --g-bonus: #3A2E0E; --g-bonus-ink: #FFD257; --g-vegas: #40182F; --g-vegas-ink: #FFB0E0; --g-sixes: #10303F; --g-sixes-ink: #92D5F5; --g-split: #3F1D18; --g-split-ink: #FFB6A8; --g-stableford: #2A2440; --g-stableford-ink: #CFC4FF;
@@ -568,3 +570,202 @@ details.more > .stack { padding: 6px 0 4px; }
 .revrow .revlabel { display: block; overflow-wrap: anywhere; }
 .revrow .revcheck { display: block; margin-top: 4px; color: var(--pot); font-weight: 600; }
 .revrow.revflag .revlabel { font-weight: 600; }
+
+
+/* ================================================================ Modern Heritage, Dec 2026
+   Imperial Jade headers and primary buttons, Fairway for go, solid Porcelain cards, Antique Gold for thin lines and the
+   active tab, Ember as an accent only. Inter for everything; Cormorant Garamond for the wordmark alone; tabular numbers.
+   Flat buttons: radius 12 on controls, 16 on cards, touch targets 48px or more.
+   Painted backgrounds and the Keeper are image slots (src/lib/brand.tsx); until the art is in, soft painted gradients show. */
+:root {
+  --jade: #10382B; --fairway: #0E6B45; --porcelain: #F6F5EF; --gold: #B89A5E; --ember: #E8551C;
+  --deep-ink: #172820; --muted-ink: #52645B; --stone: #D9DFD8; --crimson: #A52D32; --deep-gold: #80632F;
+  --bg: #E8EDE6; --s1: #F6F5EF; --s2: #ECEEE6; --s3: #D9DFD8; --line: #D9DFD8; --edge: #74837A;
+  --ink: #172820; --dim: #52645B; --neg: #A52D32; --neg-ink: #8E2430; --pos: #0E6B45; --go: #0E6B45;
+  --primary: #10382B; --on-primary: #FFFFFF; --solid: #10382B; --on-solid: #FFFFFF;
+  --gold-line: #B89A5E; --gold-ink: #80632F; --hero-gold: #D9C79E;
+  --sel: #E3ECE4; --sel-ring: #B89A5E; --focus: #0E6B45;
+  --ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --head: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --num: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mark: "Cormorant Garamond", "Cormorant", Garamond, Georgia, serif;
+  --r-card: 16px; --r-hero: 16px; --r-ctl: 12px; --r-chip: 12px;
+}
+:root[data-theme="night"] {
+  --bg: #0E1A15; --s1: #18251F; --s2: #1F2E27; --s3: #2A3B33; --line: #2A3B33; --edge: #7D8C84;
+  --ink: #F3F2EC; --dim: #B4C1B9; --neg: #FF9C94; --pos: #8FD9B0;
+  --primary: #0E6B45; --solid: #F3F2EC; --on-solid: #10382B;
+  --gold-line: #6E5C38; --gold-ink: #D9C79E; --sel: #21382D; --sel-ring: #B89A5E; --focus: #8FD9B0;
+}
+body { font-family: var(--ui); font-feature-settings: "cv11", "ss01"; background: var(--bg); }
+.num, .amt, .sc, .v, .bignum, .hnum, .picks button, .grid td, input.cell, .linerow .v { font-family: var(--num); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* ---------- scenes: painted backgrounds behind the solid cards */
+.scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--bg); isolation: isolate;
+  --art: var(--art-day); background-image: var(--art), var(--paint); background-size: cover, cover; background-position: center top, center; }
+:root[data-theme="night"] .scene { --art: var(--art-night); }
+/* Imperial Jade tint over the photo: shifts olive grass toward the palette, keeps the light. */
+.scene::before { content: ""; position: absolute; inset: 0; background: #10382B; mix-blend-mode: var(--tint-mode, color); opacity: var(--tint, .18); }
+.scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0 30%, color-mix(in srgb, var(--bg) 55%, transparent) 100%); }
+.scene-home { --paint:
+  radial-gradient(120% 60% at 20% 108%, #9CC49A 0 40%, transparent 41%),
+  radial-gradient(110% 55% at 90% 112%, #B5D3AC 0 45%, transparent 46%),
+  radial-gradient(140% 50% at 50% 120%, #C9DFC0 0 55%, transparent 56%),
+  linear-gradient(180deg, #CFE3EC 0%, #E6EFEA 42%, #E3ECDC 100%); }
+.scene-round { --paint: radial-gradient(130% 45% at 30% 115%, #C5DBBE 0 50%, transparent 51%), linear-gradient(180deg, #DCE9EE 0%, #E9EEE6 55%, #DFE8D8 100%); }
+.scene-past { --paint: radial-gradient(120% 40% at 70% 112%, #D8DDB9 0 50%, transparent 51%), linear-gradient(180deg, #E2EAEC 0%, #ECEEE4 60%, #E3E6D3 100%); }
+:root[data-theme="night"] .scene { --paint: radial-gradient(130% 50% at 40% 115%, #15322A 0 50%, transparent 51%), linear-gradient(180deg, #0B1814 0%, #0E1A15 60%, #102019 100%); }
+
+/* ---------- surfaces: solid Porcelain cards, flat buttons */
+.card, .list-item, .tile, .pcard { background: var(--s1); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); }
+button, .btn { border-radius: var(--r-ctl); box-shadow: none; min-height: 48px; }
+button.small, .btn.small { min-height: 44px; border-radius: var(--r-ctl); }
+button.primary, .btn.primary { background: var(--primary); color: var(--on-primary); }
+button.solid, .btn.solid { background: var(--solid); color: var(--on-solid); }
+button.ghost, .btn.ghost { background: var(--s1); box-shadow: inset 0 0 0 1px var(--edge); }
+.seg button { min-height: 48px; border-radius: var(--r-ctl); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+:root[data-theme="night"] .seg button[aria-pressed="true"] { background: var(--solid); color: var(--on-solid); }
+input, select { border-radius: var(--r-ctl); min-height: 48px; }
+select { appearance: auto; }
+.chip { min-height: 48px; padding-right: 14px; background: var(--s1); box-shadow: 0 0 0 1px var(--line); }
+h2 { font: 600 var(--fs-tiny)/1.2 var(--ui); letter-spacing: .12em; color: var(--muted-ink); text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+:root[data-theme="night"] h2 { color: var(--dim); }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--gold-line); opacity: .7; }
+.card h2::after, .hero h2::after, .settlehead h2::after { display: none; }
+hr { border-top-color: var(--line); }
+.topbar { background: color-mix(in srgb, var(--s1) 88%, transparent); box-shadow: 0 1px 0 var(--gold-line); }
+.topbar .title, h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em; color: var(--jade); }
+:root[data-theme="night"] :is(.topbar .title, h1.pagetitle) { color: var(--ink); }
+.brand-sm { color: var(--jade); }
+:root[data-theme="night"] .brand-sm { color: var(--ink); }
+.pill { border-radius: 99px; }
+.hero { border-radius: var(--r-hero); background: var(--jade); box-shadow: inset 0 0 0 1px #B89A5E66; }
+.hero .stat .v .of { font-size: 18px; font-weight: 600; }
+.notice { border-radius: var(--r-card); }
+
+/* ---------- wordmark: small pin above "GolfShou" */
+.wordmark { display: inline-flex; flex-direction: column; align-items: center; color: var(--jade); line-height: 1; }
+:root[data-theme="night"] .wordmark { color: var(--ink); }
+.wordmark .pin { margin-bottom: 2px; }
+.wm-name { font: 600 30px/1 var(--mark); letter-spacing: .01em; }
+.wm-sm .wm-name { font-size: 22px; } .wm-lg .wm-name { font-size: 52px; }
+.wm-tag { margin-top: 10px; font: 500 15px/1.2 var(--ui); letter-spacing: .02em; color: var(--muted-ink); }
+:root[data-theme="night"] .wm-tag { color: var(--dim); }
+
+/* ---------- Keeper slot */
+.keeper { position: relative; flex: none; display: inline-grid; place-items: center; }
+.keeper img { display: block; object-fit: contain; }
+.keeper.ph { border-radius: 28%; background: radial-gradient(circle at 50% 40%, #FFFFFF 0%, var(--s2) 70%); box-shadow: 0 0 0 1px var(--gold-line); }
+.keeper.ph img { border-radius: 22%; }
+:root[data-theme="night"] .keeper.ph { background: radial-gradient(circle at 50% 40%, #2A3B33 0%, var(--s1) 70%); }
+
+/* ---------- sign-in */
+.login-hero { background: none; color: var(--ink); padding: calc(44px + env(safe-area-inset-top, 0px)) 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+.login-hero .hero-keeper { margin-top: 4px; }
+
+/* ---------- profile steps */
+.setup .page { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
+.setuphead { display: flex; align-items: center; justify-content: space-between; }
+.steps3 { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: st; }
+.steps3 li { counter-increment: st; font-size: var(--fs-small); font-weight: 600; color: var(--dim); padding-top: 8px; border-top: 3px solid var(--s3); }
+.steps3 li::before { content: counter(st) " "; }
+.steps3 li.on { color: var(--jade); border-top-color: var(--gold); }
+.steps3 li.done { color: var(--fairway); border-top-color: var(--fairway); }
+:root[data-theme="night"] .steps3 li.on { color: var(--ink); }
+.payfields { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.payfields legend { padding: 0; margin-bottom: 4px; }
+.paypick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.paypick button { background: var(--s1); box-shadow: inset 0 0 0 1px var(--edge); font-weight: 600; }
+.paypick button[aria-checked="true"] { background: var(--sel); box-shadow: inset 0 0 0 2px var(--fairway); color: var(--ink); }
+
+/* ---------- Home */
+.page.has-nav { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+.homehead { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 4px 0; }
+h2.sect { margin-top: 0; }
+.livename { font-size: 24px; }
+
+/* ---------- New round */
+.titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.unitseg { flex-wrap: nowrap; }
+.unitseg button { min-height: 44px; flex: 0 0 auto; }
+.pc-pay select { min-height: 44px; }
+
+/* ---------- round shell */
+.subline { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.subline > span { min-width: 0; }
+.infochip { flex: none; min-height: 36px; padding: 0 12px; border-radius: 99px; background: var(--s2); color: var(--ink); font-size: var(--fs-tiny); font-weight: 600; box-shadow: inset 0 0 0 1px var(--gold-line); position: relative; }
+.infochip::after { content: ""; position: absolute; inset: -6px 0; } /* 48px tap area */
+.page.in-round { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+.tabbar { background: var(--s1); border-top: 1px solid var(--gold-line); }
+.tabbar-in { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar :is(button, a) { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 0; border-radius: var(--r-ctl); background: transparent; color: var(--dim); font-size: var(--fs-tiny); font-weight: 600; text-decoration: none; }
+.tabbar :is(button, a)[aria-current="page"] { background: var(--sel); color: var(--jade); font-weight: 700; }
+:root[data-theme="night"] .tabbar :is(button, a)[aria-current="page"] { color: var(--ink); }
+.tabbar :is(button, a)[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 26%; right: 26%; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
+.tabbar button.off[aria-disabled="true"] { cursor: default; }
+.progress .bar i.done { background: var(--fairway); }
+.progress .bar i.cur { box-shadow: 0 0 0 2px var(--gold); }
+
+/* ---------- Settle-up */
+.settlehead { background: var(--jade); color: #FFFFFF; border-radius: var(--r-hero); padding: 20px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1px #B89A5E66; }
+.settlehead .kicker { font-size: var(--fs-tiny); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hero-gold); }
+.settlehead .headline { margin: 0; font: 700 28px/1.15 var(--ui); letter-spacing: -.01em; text-transform: none; color: #FFFFFF; font-variant-numeric: tabular-nums; display: block; }
+.settlehead.pay .headline { color: #FFD7D2; }
+.settlehead.receive .headline { color: #BFF0D2; }
+.settlehead .sub { color: #CFE3D7; }
+.settlehead .seg { background: #0A281F; border-radius: 12px; padding: 4px; gap: 4px; flex-wrap: nowrap; }
+.settlehead .seg button { background: transparent; color: #FFFFFF; box-shadow: none; min-height: 44px; }
+.settlehead .seg button[aria-pressed="true"] { background: #F6F5EF; color: var(--jade); }
+.settlehead :is(button):focus-visible { outline-color: #FFFFFF; }
+.paybox { box-shadow: 0 0 0 1px var(--line), inset 4px 0 0 var(--gold); }
+.paybox .amt { font-size: 24px; font-weight: 700; }
+.linerow.total { border-top: 1px solid var(--gold-line); margin-top: 4px; padding-top: 10px; }
+.neg, .v.neg { color: var(--neg); }
+.keeper-foot { display: flex; align-items: center; gap: 14px; padding: 8px 4px 0; }
+.hero .stat .v { white-space: nowrap; font-size: clamp(24px, 7.4vw, 34px); }
+/* Every page with the bottom bar keeps room for it, so the bar never covers a button. */
+body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- empty, loading and saving states */
+.empty-state { display: flex; align-items: center; gap: 14px; }
+.empty-state .btn { align-self: flex-start; }
+.pill.saving { background: var(--t-pot); color: var(--pot); }
+.pill.saving::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pill.saving::before { animation: none; } }
+
+/* ---------- Round finished */
+.finishhead { display: flex; align-items: center; gap: 16px; }
+.finishhead .kicker { font-size: var(--fs-tiny); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--gold-ink); }
+.finishhead .ftitle { margin: 0; font: 700 24px/1.15 var(--ui); letter-spacing: -.01em; text-transform: none; color: var(--jade); display: block; }
+:root[data-theme="night"] .finishhead .ftitle { color: var(--ink); }
+.finaltbl { width: 100%; border-collapse: collapse; }
+.finaltbl th, .finaltbl td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); font-weight: 600; }
+.finaltbl thead th { font-size: var(--fs-tiny); color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+.finaltbl th:first-child { text-align: left; }
+.finaltbl tbody th { font-weight: 600; }
+.finaltbl tr:last-child > * { border-bottom: 0; }
+.finaltbl tr.lead th, .finaltbl tr.lead td { background: var(--sel); }
+.finaltbl .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.finaltbl .av { width: 34px; height: 34px; font-size: 13px; }
+
+/* ---------- Players, Profile, Past rounds */
+.pmeta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.profhead { display: flex; align-items: center; gap: 12px; padding: 4px; }
+.pastrow { gap: 12px; }
+.pastlink { color: inherit; text-decoration: none; display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
+.pastright { align-items: flex-end; flex: none; }
+.pastright .pastnet { font-size: 20px; white-space: nowrap; }
+.pastright a { color: var(--fairway); min-height: 32px; display: inline-flex; align-items: center; }
+:root[data-theme="night"] .pastright a { color: var(--pos); }
+
+/* ---------- text that sits straight on a scene photo: a soft halo in the page colour keeps it readable */
+.scene ~ * .homehead .wordmark, .scene ~ * h2.sect, .homehead .wordmark, h2.sect { text-shadow: 0 0 6px var(--bg), 0 0 14px var(--bg), 0 0 24px color-mix(in srgb, var(--bg) 70%, transparent); }
+/* Night sign-in and Home: zoom the moonlit course slightly from the left so the moon clears the wordmark. */
+:root[data-theme="night"] .scene-home { background-size: auto 115%, cover; background-position: left top, center; }
+.scene { --tint: .2; }
+/* Labels and the Home header on a photo get a soft Porcelain backing; text keeps its normal contrast. */
+body:has(.scene) h2:not(.headline, .ftitle, .card h2, .tile h2, .list-item h2, .pcard h2, .empty-state h2, .settlehead h2, .finishhead h2) { background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-radius: 10px; padding: 6px 10px; text-shadow: none; }
+body:has(.scene) .homehead { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: var(--r-card); padding: 10px 12px 10px 14px; margin-bottom: 10px; }
+body:has(.scene) .homehead .wordmark { text-shadow: none; }

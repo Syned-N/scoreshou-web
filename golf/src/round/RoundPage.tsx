@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { useRound } from "../lib/useRound";
@@ -7,6 +7,10 @@ import ScoreTab from "./ScoreTab";
 import GamesTab from "./GamesTab";
 import SettleTab from "./SettleTab";
 import PlayersTab from "./PlayersTab";
+import FinishedTab from "./FinishedTab";
+import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
+import { EmptyState, Scene } from "../lib/brand";
+import { currencyOr } from "../engine/money";
 
 export type RoundData = ReturnType<typeof useRound> & {
   uid: string;
@@ -17,13 +21,9 @@ export type RoundData = ReturnType<typeof useRound> & {
   toast: (m: string) => void;
 };
 
-const TABS = [["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Settle"]] as const;
-const ICONS = {
-  players: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.500-4 4.500-6 8-6s6.500 2 8 6" /></>,
-  games: <><path d="M6 21V4" /><path d="M6 4l11 4-11 4" /></>,
-  score: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M4 10h16M10 4v16" /></>,
-  settle: <path d="M4 8h14l-4-4M20 16H6l4 4" />,
-};
+type Tab = "players" | "games" | "score" | "settle" | "done";
+// "done" is Round finished: reached from Score after the last hole, not from the bar.
+const ROUND_TABS: Tab[] = ["players", "games", "score", "settle", "done"];
 
 export default function RoundPage() {
   const { id = "" } = useParams();
@@ -50,35 +50,41 @@ export default function RoundPage() {
   // Open on Games until the round has games, then on Score. Decided once per visit so it doesn't jump mid-setup.
   const firstTab = useRef<string | null>(null);
   if (R.loaded && firstTab.current == null) firstTab.current = R.games.length ? "score" : "games";
-  const tab = tabParam || firstTab.current || "games";
-  if (!R.loaded) return <><TopBar title="Round" back="/" /><div className="center muted">Loading round…</div></>;
+  const tab = (ROUND_TABS as string[]).includes(tabParam || "") ? tabParam as Tab : (firstTab.current || "games") as Tab;
+  // The bottom bar's round tabs open this round from Home while it's live.
+  useEffect(() => { if (R.round?.status === "live") rememberLiveRound(R.round.id); }, [R.round?.status, R.round?.id]);
+  if (!R.loaded) return <><TopBar title="Round" back="/" /><div className="page"><EmptyState mood="focused" title="Loading the round…">Scores and games come in a moment.</EmptyState></div></>;
   if (R.error || !R.round) return <><TopBar title="Round" back="/" /><div className="page"><div className="card">{R.error || "Round not found."}</div></div></>;
 
   const r = R.round;
+  const cur = currencyOr(r.currency);
   return (
     <>
+      <Scene name="round" k={r.id} />
       <TopBar
         title={r.name}
         back="/"
-        right={<span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
+        right={R.saving ? <span className="pill saving" role="status">Saving…</span> : <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
       >
-        <div className="subline small muted ellipsis">{r.course_name}{r.tee_name ? ` · ${r.tee_name} tees` : ""} · Par {r.par.reduce((a, b) => a + b, 0)} · {R.players.length} players · {R.games.length} games</div>
+        <div className="subline">
+          <span className="small muted ellipsis">{r.course_name}{r.tee_name ? ` · ${r.tee_name} tees` : ""} · Par {r.par.reduce((a, b) => a + b, 0)}</span>
+          <button className="infochip" onClick={() => { setSp({ tab: "players" }, { replace: true }); window.scrollTo(0, 0); }}
+            aria-label={`${R.players.length} players, ${R.games.length} games, played in ${cur}. Open Players.`}>
+            {R.players.length} {R.players.length === 1 ? "player" : "players"} · {R.games.length} {R.games.length === 1 ? "game" : "games"} · {cur}
+          </button>
+        </div>
       </TopBar>
       <main className="page in-round">
         {tab === "score" && <ScoreTab d={data} />}
         {tab === "games" && <GamesTab d={data} />}
         {tab === "settle" && <SettleTab d={data} />}
         {tab === "players" && <PlayersTab d={data} />}
+        {tab === "done" && <FinishedTab d={data} onSettle={() => { setSp({ tab: "settle" }, { replace: true }); window.scrollTo(0, 0); }} />}
       </main>
-      <nav className="tabbar" aria-label="Round sections">
-        <div className="tabbar-in">
-          {TABS.map(([k, label]) => (
-            <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { setSp({ tab: k }, { replace: true }); window.scrollTo(0, 0); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[k]}</svg>{label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <BottomNav active={tab === "done" ? "score" : tab} roundId={r.id} onPick={(k) => {
+        if (k === "home") return;
+        setSp({ tab: k }, { replace: true }); window.scrollTo(0, 0);
+      }} />
     </>
   );
 }

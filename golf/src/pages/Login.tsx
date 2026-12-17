@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { errMsg } from "../lib/api";
-import Shou from "../lib/Shou";
+import { Keeper, Scene, Wordmark } from "../lib/brand";
+import { SETUP_KEY } from "./Setup";
 import { isStandalone, tokenFromLink } from "../lib/install";
 import { SocialButtons } from "../lib/social";
 import type { Profile } from "../lib/types";
@@ -33,18 +34,29 @@ export default function Login() {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true); setErr(null);
-    try { await signUp(name.trim()); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+    // A new player goes through the profile steps next (skippable). Set first, so the switch to signed-in shows them.
+    try { localStorage.setItem(SETUP_KEY, "1"); } catch { /* storage blocked: Home straight away */ }
+    try { await signUp(name.trim()); } catch (x) { try { localStorage.removeItem(SETUP_KEY); } catch { /* */ } setErr(errMsg(x)); } finally { setBusy(false); }
   }
 
   return (
     <div className="login">
+      <Scene name="home" />
       <div className="login-hero">
-        <Shou size={72} />
-        <h1 className="brand">Golf<b>Shou</b></h1>
-        <p>Every side game, one scorecard. Match play and skins worked out as you go, and one tidy list of who pays whom at the 19th hole.</p>
+        <h1 className="sr">GolfShou</h1>
+        <Wordmark size="lg" tagline />
+        <Keeper mood="cheeky" size={168} className="hero-keeper" />
       </div>
       <div className="page narrow">
         {notice && <div className="notice">{notice}</div>}
+        <form className="card stack" onSubmit={go}>
+          {(joining || homeScreen) && <b>{joining ? "Joining a round?" : "New to GolfShou?"}</b>}
+          <label className="lbl" htmlFor="wname">Your name, as your group knows you</label>
+          <input id="wname" autoFocus={!homeScreen} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
+          <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Continue"}</button>
+          <p className="small muted">No email or password. This phone remembers you. To use another phone later, open Profile and copy your phone link.</p>
+          {err && <p className="err">{err}</p>}
+        </form>
         {homeScreen && (
           <form className="card stack" onSubmit={useLink}>
             <b>Already using GolfShou in Safari?</b>
@@ -56,20 +68,11 @@ export default function Login() {
           </form>
         )}
         <div className="card stack" hidden={!hasSocial}>
-          <b>{joining ? "Joining a round?" : "Welcome"}</b>
+          <b>Been here before?</b>
           <span className="small muted">Sign in with an account you already have. On a new phone, the same account brings back your rounds.</span>
           <SocialButtons mode="signin" onError={setSocialErr} onDone={(r) => { setHasSocial(true); if (r.token) adopt(r.token, r.profile as Profile); }} onShown={setHasSocial} />
           {socialErr && <p className="err">{socialErr}</p>}
-          <div className="orline">or just your name</div>
         </div>
-        <form className="card stack" onSubmit={go}>
-          <b>{hasSocial ? "Your name" : joining ? "Joining a round?" : homeScreen ? "New to GolfShou?" : "Welcome"}</b>
-          <label className="lbl" htmlFor="wname">Your name, as your group knows you</label>
-          <input id="wname" autoFocus={!homeScreen} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
-          <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Start"}</button>
-          <p className="small muted">No email or password. This phone remembers you. To use another phone later, open Profile and copy your phone link.</p>
-          {err && <p className="err">{err}</p>}
-        </form>
         <p className="small muted fine">GolfShou keeps score and works out settlements. It never holds or moves money. Players pay each other directly.</p>
       </div>
     </div>

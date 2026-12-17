@@ -3,7 +3,11 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
-import { BLANK, PRESETS, siValid } from "../lib/courses";
+import { BLANK, PRESETS, countryOf, siValid } from "../lib/courses";
+import { CURRENCIES, currencyForCountry, currencyForLocale, currencyOr, fmtLength, toUnit, type LengthUnit } from "../engine/money";
+import { Keeper } from "../lib/brand";
+import BottomNav from "../lib/BottomNav";
+import { getUnit, saveUnit } from "../lib/units";
 import { TopBar } from "../App";
 import { estimateSi, type ScannedCourse, type TeeInfo } from "../engine/scorecard";
 import { shrinkPhoto } from "../lib/photo";
@@ -49,6 +53,12 @@ export default function NewRound() {
   const againId = params.get("again");
   const [again, setAgain] = useState<{ round: Round; games: number; live: Round | null; changed: boolean } | null>(null);
   const [againState, setAgainState] = useState<"off" | "loading" | "ready" | "failed">(againId ? "loading" : "off");
+  // Round currency: the phone's home currency until a course with a known country is picked. Can be changed.
+  const home = profile?.home_currency || currencyForLocale(navigator.language);
+  const [currency, setCurrency] = useState(home);
+  const [curTouched, setCurTouched] = useState(false);
+  const [unit, setUnitRaw] = useState<LengthUnit>(getUnit);
+  const setUnit = (u: LengthUnit) => { setUnitRaw(u); saveUnit(u); };
 
   // Play again: bring the last round's course, tees, starting hole and players across for checking.
   // Scores, payments, settlement and the old round's ids are never copied; the date stays today.
@@ -68,6 +78,7 @@ export default function NewRound() {
         pickCourse(draftFrom({ name: r.course_name, par, si, tees: same?.tees ?? [] }, "manual", same?.id ?? null));
         setTee(r.tee_name || ""); setCr(r.course_rating == null ? "" : String(r.course_rating)); setSlope(r.slope == null ? "" : String(r.slope));
         setStart(r.start_hole === 10 ? 10 : 1);
+        if (r.currency) { setCurrency(currencyOr(r.currency)); setCurTouched(true); }
         const me = old.players.find((p) => p.user_id === profile.id) || old.players.find((p) => p.name.trim().toLowerCase() === profile.display_name.trim().toLowerCase());
         if (me) setMyFlight(Number(me.flight) || 1);
         const rows = old.players.filter((p) => p !== me).map((p) => ({ ...blankGuest(String(p.flight || 1)), name: p.name, hcp: String(Number(p.handicap)), user_id: p.user_id }));
@@ -101,6 +112,8 @@ export default function NewRound() {
   }
   function pickCourse(d: Draft) {
     setCourse(d); setTee(""); setCr(""); setSlope("");
+    const c = currencyForCountry(countryOf(d.name));
+    if (c && !curTouched) setCurrency(c);
     if (d.tees.length === 1) chooseTee(d.tees[0]);
   }
 
@@ -152,7 +165,7 @@ export default function NewRound() {
       const r = await api<{ id: string }>("POST", "/rounds", {
         name: name.trim(), played_on: date, course_name: course.name.trim(), par: course.par, si: course.si,
         tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.siEstimated ? "estimated" : course.source,
-        my_flight: myFlight, guests: list, start_hole: start,
+        my_flight: myFlight, guests: list, start_hole: start, currency,
       });
       toast("Round created. The invite link is on the Players tab.");
       nav(`/r/${r.id}?tab=games&add=1${again ? `&from=${again.round.id}` : ""}`, { replace: true });
@@ -172,6 +185,7 @@ export default function NewRound() {
   return (
     <>
       <TopBar title="New round" back="/" />
+      <BottomNav active={null} />
       <div className="page">
         <div className="steps" aria-label={`Step ${step} of 3`}>
           <div className={step === 1 ? "on" : "done"}>1 Course</div>
@@ -183,24 +197,31 @@ export default function NewRound() {
         {again && <AgainNote a={again} hcp={profile?.handicap ?? null} />}
         {againState === "loading" ? null : step === 1 ? (
           <>
-            <h1 className="pagetitle">Where are you playing?</h1>
+            <div className="titlerow"><h1 className="pagetitle">Where are you playing?</h1><Keeper mood="curious" size={64} /></div>
         {!course ? (
           <div className="card stack">
             <label className="lbl" htmlFor="csearch">Pick a course</label>
-            <input id="csearch" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses" />
+            <input id="csearch" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses" />
+            <div className="row between">
+              <span className="small muted">Lengths in</span>
+              <div className="seg unitseg" role="group" aria-label="Show lengths in">
+                <button aria-pressed={unit === "m"} onClick={() => setUnit("m")}>Metres</button>
+                <button aria-pressed={unit === "yd"} onClick={() => setUnit("yd")}>Yards</button>
+              </div>
+            </div>
             <div className="list">
               {choices.lib.map((c) => (
                 <button key={c.id} className="list-item" onClick={() => pickCourse(draftFrom(c, "manual", c.id))}>
                   <span className="grow min0" style={{ textAlign: "left" }}>
                     <b className="ellipsis">{c.name}</b>
-                    <span className="small muted">Par {c.par.reduce((a, b) => a + b, 0)} · {c.tees.length ? `${c.tees.length} tee${c.tees.length > 1 ? "s" : ""}` : "no tee ratings yet"}{c.source === "estimated" ? " · SI estimated" : c.source === "web" ? " · from club website" : ""}</span>
+                    <span className="small muted">Par {c.par.reduce((a, b) => a + b, 0)}{lengthNote(c.tees, unit)} · {c.tees.length ? `${c.tees.length} tee${c.tees.length > 1 ? "s" : ""}` : "no tee ratings yet"}{c.source === "estimated" ? " · SI estimated" : c.source === "web" ? " · from club website" : ""}</span>
                   </span>
                   <span className={`pill ${c.uses >= 3 ? "good" : ""}`}>{c.uses ? `${c.uses} round${c.uses > 1 ? "s" : ""}` : "New"}</span>
                 </button>
               ))}
               {choices.presets.map((p) => (
                 <button key={p.name} className="list-item" onClick={() => pickCourse(draftFrom(p, "manual", null))}>
-                  <span className="grow min0" style={{ textAlign: "left" }}><b className="ellipsis">{p.name}</b><span className="small muted">Par {p.par.reduce((a, b) => a + b, 0)} · {p.note}</span></span>
+                  <span className="grow min0" style={{ textAlign: "left" }}><b className="ellipsis">{p.name}</b><span className="small muted">Par {p.par.reduce((a, b) => a + b, 0)}{lengthNote(p.tees || [], unit)} · {p.note}</span></span>
                 </button>
               ))}
               {lib && !choices.lib.length && !choices.presets.length && <p className="small muted">No course by that name yet. Type the card in.</p>}
@@ -283,7 +304,27 @@ export default function NewRound() {
               <label className="small">Course rating <input id="rcr" className="w70" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} placeholder="71.2" /></label>
               <label className="small">Slope <input id="rslope" className="w70" inputMode="numeric" value={slope} onChange={(e) => setSlope(e.target.value)} placeholder="128" /></label>
             </div>
+            {course.tees.some((t) => t.length) && (
+              <div className="row between wrap gap-s">
+                <span className="small">Lengths on this card are in</span>
+                <div className="seg unitseg" role="group" aria-label="Lengths on this card are in">
+                  {(["m", "yd"] as const).map((u) => (
+                    <button key={u} aria-pressed={course.tees.every((t) => !t.length || t.unit === u)}
+                      onClick={() => setCourse({ ...course, tees: course.tees.map((t) => ({ ...t, unit: u })) })}>{u === "m" ? "Metres" : "Yards"}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="small muted">Rating and slope are optional. The course is saved for everyone on GolfShou when you create the round.</p>
+          </div>
+        )}
+        {course && (
+          <div className="card stack-s">
+            <label className="lbl" htmlFor="rcurrency"><b>Round currency</b></label>
+            <select id="rcurrency" value={currency} onChange={(e) => { setCurrency(e.target.value); setCurTouched(true); }}>
+              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+            </select>
+            <span className="small muted">{countryOf(course.name) && !curTouched ? "Set from the course's country." : "Every stake and payout in this round is in this currency."} Change it if your group plays in another.</span>
           </div>
         )}
 
@@ -302,7 +343,7 @@ export default function NewRound() {
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
           <b>Everyone else</b>
-          <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} />
+          <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} currency={currency} />
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 
@@ -345,4 +386,11 @@ function AgainNote({ a, hcp }: { a: { round: Round; games: number; live: Round |
       </div>
     </div>
   );
+}
+
+/** " · 6,271 m" (converted to the chosen unit) for the longest tee, or " · 6,271 on the card" when the card's unit isn't known. */
+function lengthNote(tees: TeeInfo[], unit: LengthUnit): string {
+  const t = tees.filter((x) => x.length).sort((a, b) => (b.length || 0) - (a.length || 0))[0];
+  if (!t?.length) return "";
+  return t.unit ? ` · ${fmtLength(toUnit(t.length, t.unit, unit), unit)}` : ` · ${t.length.toLocaleString("en-US")} on the card`;
 }
