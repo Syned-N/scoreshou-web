@@ -1207,7 +1207,7 @@ body:has(.heritage-form) .topbar .infochip { min-height: 48px; }
 .page.in-round:has(.heritage-form) { padding: 0 16px calc(112px + env(safe-area-inset-bottom)); }
 
 /* Keep scrolling fields clear of the fixed navigation and phone insets. */
-body:has(.heritage-form) .tabbar::before {
+body:has(.heritage-form, .in-round > .score-v2, .in-round > .live-games) .tabbar::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -1223,3 +1223,97 @@ body:has(.heritage-form) .tabbar::before {
 }
 .heritage-form .setup-caption strong { overflow-wrap: anywhere; min-width: 0; }
 .heritage-form .card input:not([type=checkbox],[type=radio]), .heritage-form select { max-width: 100%; }
+
+/* Live round only. The Games step in New Round keeps its setup layout. */
+body:has(.in-round > :is(.score-v2, .live-games))::before { background: var(--jade); }
+.topbar:has(+ .in-round > :is(.score-v2, .live-games)) {
+  margin-top: env(safe-area-inset-top);
+  .back { width: 48px; height: 48px; }
+  .infochip { min-height: 48px; }
+  .topbar-in { min-height: 48px; }
+}
+.page.in-round:has(> :is(.score-v2, .live-games)) {
+  padding: 16px max(16px, env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+:is(.live-games, .score-v2) {
+  :is(button, summary, input:not([type=checkbox], [type=radio]), select) {
+    min-height: 48px;
+    scroll-margin-block: calc(120px + env(safe-area-inset-top)) calc(100px + env(safe-area-inset-bottom));
+  }
+  .card:not(.flush), .tile { padding: 16px; border-radius: 16px; }
+  .gtag { background: var(--s1); color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .gtag svg { color: var(--gold); }
+  .gtag.mini { border: 1px solid var(--gold); }
+  .seg button { font-weight: 600; border-radius: 12px; }
+  .seg button[aria-pressed=true] { background: var(--fairway); color: var(--porcelain); }
+}
+.score-v2 {
+  gap: 8px;
+  .progress, .events, .prow2, .hint { border-radius: 16px; background: var(--s1); }
+  .progress { padding: 4px 16px; gap: 12px; }
+  .progress .bar i { height: 6px; border-radius: 3px; }
+  .progress .bar i.cur { height: 12px; }
+  .progress .bar i.done { background: var(--gain); }
+  .holehero { padding: 12px 16px; gap: 4px; box-shadow: inset 0 0 0 1px var(--gold); }
+  .holehero .hnav {
+    width: 48px; height: 48px; border-radius: 12px; background: var(--jade);
+    box-shadow: inset 0 0 0 1px var(--gold); color: var(--gold); font-size: 36px;
+  }
+  .holehero .hmain { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; text-align: center; }
+  .hmeta { display: contents; }
+  .holehero .hnum { grid-row: 2; font-size: 44px; color: var(--porcelain); }
+  .holehero .hmeta .l { grid-row: 1; color: var(--porcelain); letter-spacing: .04em; }
+  .holehero .hmain { position: relative; }
+  .hmain::after { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 1px solid var(--gold); }
+  .hmeta b, .holehero .hmeta .s { grid-column: 2; color: var(--porcelain); }
+  .holehero .hmeta b { grid-row: 1 / 3; align-self: start; font-size: 26px; line-height: 36px; }
+  .holehero .hmeta .s { grid-row: 2; align-self: end; line-height: 24px; }
+  .events { padding-inline: 16px; font-size: 14px; }
+  .prow2 { padding: 4px 16px; gap: 8px; }
+  .prow2.open { padding-bottom: 16px; }
+  .prow2 > button.head { padding: 0; gap: 12px; min-height: 52px; }
+  .prow2 .nm { font: 700 19px/24px var(--ui); }
+  .prow2 .sub { font: 600 13px/18px var(--ui); }
+  .prow2 .you { text-transform: none; letter-spacing: 0; font-size: 14px; }
+  .prow2 .sc { width: 48px; height: 48px; }
+  .sc:is(.double, .bogey, .par) { background: var(--s1); }
+  .sc.double { --t-neg: var(--s1); }
+  .picks { gap: 4px; }
+  .picks button { min-width: 0; min-height: 56px; border-radius: 12px; font-size: 24px; font-weight: 700; }
+  .picks button.par, .picks button.on { background: var(--jade); color: var(--porcelain); box-shadow: inset 0 0 0 2px var(--gold); }
+  .picks button.on { background: var(--fairway); }
+  .picks button.alt { box-shadow: inset 0 0 0 1px var(--gold); }
+  .vhead { flex-wrap: wrap; }
+  .vhead .seg button { padding-inline: 12px; }
+  .vopt.on { background: var(--s1); box-shadow: inset 4px 0 var(--gold); }
+  .vgrid tbody tr:not(.sub) { height: 48px; }
+  .vgrid tr.cur td { background: var(--s1); border-block: 2px solid var(--gold); }
+}
+.live-games {
+  gap: 16px;
+  > .row:first-child { flex-wrap: wrap; gap: 8px; }
+  > .row:first-child .seg { flex: 1; padding: 4px; background: var(--s1); border-radius: 16px; gap: 4px; }
+  > .row:first-child .seg button { padding-inline: 8px; box-shadow: none; }
+  .game-result > .row:first-child { flex-wrap: wrap; gap: 4px; }
+  .game-result > .row:first-child > .row { margin-left: auto; }
+  .prizenote { background: var(--s1); color: var(--ink); border: 1px solid var(--gold); }
+  .game-result .gtag { font: 700 20px/24px var(--ui); padding: 0; gap: 8px; overflow-wrap: anywhere; }
+  .game-result .gtag svg { width: 24px; height: 24px; }
+  .game-result .gtag + b.big { margin-top: 0; font: 600 15px/20px var(--ui); }
+  .game-result .pill { background: var(--s1); padding: 0; font: 700 18px/24px var(--num); white-space: normal; overflow-wrap: anywhere; }
+  .game-result .x { min-width: 48px; border: 1px solid var(--gold); }
+  .game-result > .small { margin-top: 8px; font: 500 14px/20px var(--ui); }
+  .strip { margin-block: 12px; }
+  .sk { background: var(--s1); box-shadow: inset 0 0 0 1px var(--gold); height: 44px; }
+  .sk.won { box-shadow: inset 0 0 0 2px var(--gain); }
+  .sk i { inset: 4px 0 auto; text-align: center; font: 600 12px/14px var(--num); }
+  .tbl { margin-top: 8px; }
+  .game-result .tr { gap: 4px; padding: 8px 4px; font: 600 16px/22px var(--ui); }
+  .standings-title { margin: 16px 0 0; font: 700 18px/24px var(--ui); }
+  .standings .tr { grid-template-columns: minmax(0, 1fr) repeat(3, 16%); padding-inline: 8px; }
+  .standings .tr.th { background: var(--jade); color: var(--porcelain); border-radius: 8px; font-size: 13px; }
+  .standings .lead { box-shadow: inset 4px 0 var(--gold); color: var(--gain); }
+  .standings .lead > :first-child { color: inherit; }
+  .standing-player { min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .standing-player .av { width: 32px; height: 32px; font-size: 13px; }
+}
