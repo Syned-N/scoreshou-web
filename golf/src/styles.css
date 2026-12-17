@@ -49,6 +49,7 @@
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 500 var(--fs-body)/1.45 var(--ui); overflow-x: clip; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+body:has(.login, .home-landscape)::before { display: none; }
 a { color: var(--pot); }
 h2 { margin: var(--sp2) var(--sp1) 0; }
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
@@ -646,7 +647,7 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 .wm-name { font: italic 700 30px/1 var(--mark); }
 .wm-sm { padding: 6px 18px 10px; background: var(--jade); border-radius: 14px; }
 .wm-sm .wm-name { font-size: 24px; }
-.wm-md .wm-name, .wm-lg .wm-name { font-size: min(22vw, 86px); line-height: 1; }
+.wm-md .wm-name, .wm-lg .wm-name { font-size: min(19.58vw, 76.54px); line-height: 1; }
 .wm-tag {
   display: flex;
   align-items: center;
@@ -659,10 +660,11 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
   content: "";
   width: min(9vw, 36px);
   height: 1px;
-  background: var(--sun-gold);
+  background: linear-gradient(90deg, var(--gold-top), var(--gold-mid), var(--gold-base));
 }
+.wm-tag::after { transform: scaleX(-1); }
 .wordmark .pin { transform: translate(6.25%, 5px); }
-.summit { transform: translateY(4px); width: 100px; height: 54px; color: var(--sun-gold); }
+.summit { transform: translateY(4px); width: 89px; height: 48px; }
 .wordmark .pin path:first-child { stroke-width: 2.2; }
 
 .keeper { width: var(--keeper-size); height: var(--keeper-size); position: relative; flex: none; display: inline-grid; place-items: center; }
@@ -813,7 +815,9 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .login .scene::before, .home-landscape .scene::before { display: none; }
 /* Feather the sky behind the whole lockup, independently of the glyphs. */
 :is(.wm-lg, .wm-md) {
-  --sun-gold: #ffec9f;
+  --gold-top: #fffdf3;
+  --gold-mid: #f8e4a8;
+  --gold-base: #e2c273;
   position: relative;
 }
 :is(.wm-lg, .wm-md)::before {
@@ -828,12 +832,23 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
     rgba(0,58,94,.94), rgba(0,56,90,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
 }
 :root[data-theme="night"] :is(.wm-lg, .wm-md)::before { opacity: .8; }
+:root[data-theme="light"] :is(.login, .home-landscape) .scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#69c9fa, transparent 40%);
+}
+:root[data-theme="light"] :is(.wm-lg, .wm-md)::before {
+  background: radial-gradient(ellipse 32.8% 32.8% at 50% 60%, rgba(16,56,43,.10), transparent),
+    radial-gradient(ellipse 32.8% 32.8% at 50% 60%, rgba(0,110,165,.94), rgba(0,110,165,.84) 49%,
+      rgba(0,110,165,.55) 70%, rgba(0,110,165,.12) 89%, transparent);
+}
 /* Clip the italic f just below the baseline. */
 :is(.wm-lg, .wm-md) .wm-name { height: .81em; }
 :is(.wm-lg, .wm-md) .wm-name > span {
   display: block;
   clip-path: inset(-12px -12px .15em);
-  background: linear-gradient(#fff9e3 12%, #fff9e4 26%, #f0d27a 50%, var(--sun-gold) 60%, #d1a847 86%);
+  background: linear-gradient(var(--gold-top) 12%, var(--gold-mid) 50%, var(--gold-base) 85%);
   background-clip: text;
   color: transparent;
 }
@@ -848,7 +863,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding-top: clamp(4px, calc(30svh - 196px), 68px);
+  padding-top: clamp(16px, calc(30svh - 196px), 68px);
   gap: 8px;
 }
 .login-hero .keeper, .home-landscape .keeper {
@@ -950,7 +965,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .welcome-form .err { background: var(--s1); padding: 8px; border-radius: 10px; }
 /* Home uses a shorter scene to keep both round actions above the tabs. */
 .home-landscape {
-  padding: calc(4px + env(safe-area-inset-top)) 16px 16px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px 16px;
   overflow: hidden;
 }
 /* Crop the same hill at paw level in the shorter Home header. */
@@ -1022,8 +1037,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .home-actions svg { width: 30px; height: 30px; }
 .home-actions .ghost svg { width: 35px; }
 @media (max-height: 719px) {
-  .home-landscape { padding-top: env(safe-area-inset-top); }
-  .home-landscape .wm-name { font-size: min(19vw, 72px); }
+  .home-landscape .wm-name { font-size: min(16.91vw, 64px); }
   .home-landscape .keeper { --pose-size: clamp(124px, 100svh - 548px, 192px); }
   .home-landscape .scene { background-position: center 55%; }
   .home-sheet { gap: 8px; }
@@ -1041,8 +1055,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 }
 
 @media (max-height: 671px) {
-  .home-landscape .wm-name { font-size: 60px; }
-  .home-landscape .summit { height: 48px; }
+  .home-landscape .wm-name { font-size: 53.4px; }
+  .home-landscape .summit { height: 42.72px; }
   .home-landscape .keeper {
     --pose-size: clamp(90px, 100svh - 494px, 180px);
     margin-block: -16px;
