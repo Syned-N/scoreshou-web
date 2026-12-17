@@ -45,6 +45,8 @@ export default function Home() {
     <>
       <TopBar title="Rounds" right={<Link to="/profile" className="chip"><Avatar name={profile?.display_name || "?"} /><span className="ellipsis">{profile?.display_name || "Profile"}</span></Link>} />
       <div className="page">
+        {/* The round in progress always comes first. */}
+        {liveRound && <LiveCard r={liveRound} uid={profile!.id} />}
         {needsProfile && (
           <Link to="/profile" className="notice block">Add your handicap and PayNow number so rounds can set strokes and payouts for you.</Link>
         )}
@@ -71,7 +73,6 @@ export default function Home() {
             )}
           </div>
         )}
-        {liveRound && <LiveCard r={liveRound} uid={profile!.id} />}
         <div className="grid2">
           <Link to="/new" className={`btn big ${liveRound ? "solid" : "primary"}`}>New round</Link>
           <button className="ghost big" aria-expanded={joining} onClick={() => setJoining(!joining)}>Join by code</button>
@@ -129,7 +130,7 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
       mine = netBalances(flows, lite.map((p) => p.id), false)[me.id] ?? 0;
     }
   }
-  const money = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (Math.round(Math.abs(v) * 100) / 100).toLocaleString();
+  const money = (v: number) => { const a = Math.round(Math.abs(v) * 100) / 100; return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + a.toLocaleString(undefined, { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
   return (
     <section className="hero">
       <div className="row between">

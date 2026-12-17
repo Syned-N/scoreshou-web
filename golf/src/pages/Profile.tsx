@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getTheme, setTheme, type ThemeChoice } from "../lib/theme";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { api, errMsg, getToken } from "../lib/api";
@@ -82,6 +83,8 @@ export default function Profile() {
           <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
         </form>
 
+        <ThemeCard />
+
         <div className="card stack">
           <b>Use GolfShou on another phone</b>
           <p className="small muted">Open this link on the other phone (or another browser) to sign in as you there. Anyone with it can act as you, so send it only to yourself.</p>
@@ -94,5 +97,22 @@ export default function Profile() {
         </div>
       </div>
     </>
+  );
+}
+
+/** Auto follows the phone's light or dark setting; Light and Night stay put. Saved on this phone only. */
+function ThemeCard() {
+  const [t, setT] = useState<ThemeChoice>(getTheme);
+  const pick = (v: ThemeChoice) => { setTheme(v); setT(v); };
+  return (
+    <div className="card stack">
+      <b>Screen</b>
+      <div className="seg themepick" role="group" aria-label="Screen theme">
+        {(["auto", "light", "night"] as const).map((v) => (
+          <button key={v} aria-pressed={t === v} onClick={() => pick(v)}>{{ auto: "Auto", light: "Light", night: "Night" }[v]}</button>
+        ))}
+      </div>
+      <p className="small muted">{t === "auto" ? "Follows your phone's light or dark setting." : t === "light" ? "Always light. Easiest to read in sunshine." : "Always dark. Easier on the eyes at night."} Saved on this phone only.</p>
+    </div>
   );
 }

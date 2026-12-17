@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useState } from "react";
+import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
@@ -54,11 +55,10 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
     <div className="card">
       <div className="row between top">
         <div className="min0">
-          <div className="gtype">{{ match: "Match play", skins: g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? "Buggy skins" : "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "Birdies & eagles", target: "Target score", vegas: "Vegas" }[g.type]}</div>
+          <GameTag g={g} label={tagLabel(g)} />
           <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}` : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
-          {g.config.prize && <span className="pill prize">{g.config.prize}</span>}
           {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(Math.abs(myNet))}</span>}
           {canDelete && <button className={`x ${armed ? "armed" : ""}`} onClick={del} aria-label="Delete game">{armed ? "Delete?" : "✕"}</button>}
         </div>
@@ -382,7 +382,7 @@ function AddGame({ d, done }: { d: RoundData; done: () => void }) {
         <LastGames d={d} done={done} />
         <div className="tiles">
           {TILES.map(([k, name, desc]) => (
-            <button key={k} className="tile" onClick={() => setKind(k)}><b>{name}</b><span>{desc}</span></button>
+            <button key={k} className="tile" onClick={() => setKind(k)}><GameTag kind={k} size="icon" /><b>{name}</b><span>{desc}</span></button>
           ))}
         </div>
       </>
