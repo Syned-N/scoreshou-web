@@ -33,13 +33,16 @@ export function Pin({ size = 22 }: { size?: number }) {
   );
 }
 
-/** "GolfShou" in Cormorant Garamond with the pin above. The only tagline is "More than a score." */
+/** "GolfShou" in Cormorant Garamond with the pin above. The only tagline is "MORE THAN A SCORE." */
 export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" | "lg"; tagline?: boolean }) {
   return (
     <span className={`wordmark wm-${size}`}>
       <Pin size={size === "lg" ? 40 : size === "md" ? 34 : 20} />
-      <span className="wm-name">GolfShou</span>
-      {tagline && <span className="wm-tag">More than a score.</span>}
+      <span className="wm-name">
+        {tagline && <span className="wm-halo" aria-hidden="true" />}
+        <span>GolfShou</span>
+      </span>
+      {tagline && <span className="wm-tag">MORE THAN A SCORE.</span>}
     </span>
   );
 }

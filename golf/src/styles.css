@@ -646,13 +646,13 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 .wm-name { font: italic 700 30px/1 var(--mark); }
 .wm-sm { padding: 6px 18px 10px; background: var(--jade); border-radius: 14px; }
 .wm-sm .wm-name { font-size: 24px; }
-.wm-md .wm-name, .wm-lg .wm-name { font-size: min(22vw, 86px); line-height: .95; }
+.wm-md .wm-name, .wm-lg .wm-name { font-size: min(22vw, 86px); line-height: 1; }
 .wm-tag {
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 600 17px/24px var(--ui);
-  letter-spacing: .08em;
+  font: 600 13px/18px var(--ui);
+  letter-spacing: .18em;
   color: var(--porcelain);
 }
 .wm-tag::before, .wm-tag::after {
@@ -661,8 +661,7 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
   height: 1px;
   background: var(--gold);
 }
-.wm-md .wm-tag { font-size: 16px; }
-.wordmark .pin { transform: translateX(6%); }
+.wordmark .pin { transform: translate(6.25%, 5px); }
 .wm-lg .pin { width: 80px; height: 80px; }
 .wm-md .pin { width: 64px; height: 64px; }
 .wordmark .pin path:first-child { stroke-width: 2.2; }
@@ -813,8 +812,33 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   background-image: url("/scenes/welcome-night.webp");
 }
 .login .scene::before, .home-landscape .scene::before { display: none; }
-:is(.login, .home-landscape) .wm-name {
-  text-shadow: 0 2px 5px rgba(16, 56, 43, .32);
+/* Clip below the baseline so the italic f cannot set the tagline gap. */
+:is(.wm-lg, .wm-md) .wm-name {
+  position: relative;
+  isolation: isolate;
+  height: .81em;
+  text-shadow: 0 1px 3px rgba(16, 56, 43, .45);
+}
+:is(.wm-lg, .wm-md) .wm-name > span:last-child {
+  display: block;
+  clip-path: inset(-12px -12px .15em);
+}
+.wm-halo {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  color: var(--jade);
+  filter: blur(2.4px);
+}
+.wm-halo::before {
+  display: block;
+  content: "GolfShou";
+  -webkit-text-stroke: 7px var(--jade);
+  clip-path: inset(-12px -12px .1em);
+}
+:root[data-theme="light"] .welcome-form .primary {
+  border-width: 2px;
+  box-shadow: inset 0 1px 0 #fff9, 0 0 0 1px var(--jade), 0 0 20px rgba(184, 154, 94, .8);
 }
 :root[data-theme="night"] :is(.login, .home-landscape) .wm-tag {
   text-shadow: 0 1px 4px var(--jade);
@@ -910,9 +934,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 }
 .name-entry:focus-within { outline: 3px solid var(--fairway); }
 .name-entry input::placeholder { color: var(--jade); }
-.wordmark .wm-tag { margin-top: 8px; }
-.login-hero .wordmark { gap: 4px; }
-.home-landscape .wm-tag { margin-top: 16px; }
+.wordmark .wm-tag { margin-top: 14px; }
 .home-sheet .card, .home-sheet .list-item, .home-sheet .notice {
   --s1: var(--porcelain);
   --ink: var(--jade);
@@ -1026,7 +1048,6 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 
 @media (max-height: 671px) {
   .home-landscape .wm-name { font-size: 60px; }
-  .home-landscape .wm-tag { margin-top: 12px; line-height: 20px; }
   .home-landscape .pin { height: 48px; }
   .home-landscape .keeper {
     --pose-size: clamp(90px, 100svh - 494px, 180px);

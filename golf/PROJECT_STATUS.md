@@ -4,7 +4,7 @@
 
 ## Current work
 
-Welcome, Home and shared controls follow the [design system](design/DESIGN_SYSTEM.md). Use the scenic reference for composition. Keep only the gold pin, gold Cormorant Garamond Bold Italic wordmark and “More than a score.” in Inter. Use Inter for all other text.
+Welcome, Home and shared controls follow the [design system](design/DESIGN_SYSTEM.md). Use the scenic reference for composition. Keep only the gold pin, gold Cormorant Garamond Bold Italic wordmark and “MORE THAN A SCORE.” in Inter. Use Inter for all other text.
 
 Primary pills use the Fairway-to-Imperial-Jade gradient, 1px Antique Gold stroke and soft gold glow. Keep the solid Porcelain pill input with gold person icon, 16px Porcelain cards with 16px padding, 12px secondary button corners, 4px spacing grid and 48px minimum tap targets.
 
