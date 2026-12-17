@@ -7,7 +7,6 @@ import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { gameFlows, netBalances, playOrder, type Scores } from "../engine";
 import { TopBar } from "../App";
 import Avatar from "../lib/Avatar";
-import Shou from "../lib/Shou";
 
 export default function Home() {
   const { profile, toast } = useSession();
@@ -39,7 +38,6 @@ export default function Home() {
 
   const liveRound = rounds?.find((r) => r.status === "live");
   const past = rounds?.filter((r) => r !== liveRound);
-  const lastDone = past?.find((r) => r.status === "finished");
   const [joining, setJoining] = useState(false);
   const needsProfile = profile && (!profile.paynow || profile.handicap == null);
 
@@ -75,8 +73,6 @@ export default function Home() {
             )}
           </div>
         )}
-        <Clubhouse name={profile?.display_name || ""} />
-        {lastDone && <PlayAgain r={lastDone} uid={profile!.id} />}
         <div className="grid2">
           <Link to="/new" className={`btn big ${liveRound ? "solid" : "primary"}`}>New round</Link>
           <button className="ghost big" aria-expanded={joining} onClick={() => setJoining(!joining)}>Join by code</button>
@@ -153,44 +149,5 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
       )}
       <Link to={`/r/${r.id}?tab=score`} className="btn onhero">Continue scoring</Link>
     </section>
-  );
-}
-
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening"; };
-
-/** The clubhouse welcome: Shou, a greeting and the player's record so far. */
-function Clubhouse({ name }: { name: string }) {
-  const [st, setSt] = useState<{ rounds: number; net: number; won: number; lost: number } | null>(null);
-  useEffect(() => { api<{ rounds: number; net: number; won: number; lost: number }>("GET", "/stats").then(setSt).catch(() => setSt(null)); }, []);
-  const n = st ? Math.round(st.net * 100) / 100 : 0;
-  return (
-    <section className="clubhouse">
-      <Shou size={52} />
-      <div className="min0">
-        <b className="ellipsis">{greeting()}, {name.split(" ")[0]}</b>
-        <span className="small muted">{st && st.rounds > 0
-          ? <>{st.rounds} round{st.rounds === 1 ? "" : "s"} · <span className={n > 0 ? "pos b" : n < 0 ? "neg b" : "b"}>{n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}</span> overall · {st.won} up, {st.lost} down</>
-          : "Shou keeps the score. You play golf."}</span>
-      </div>
-    </section>
-  );
-}
-
-/** Quick start for a returning group: same course, tees and players as the last finished round. */
-function PlayAgain({ r, uid }: { r: Round; uid: string }) {
-  const [ps, setPs] = useState<RoundPlayer[] | null>(null);
-  useEffect(() => { api<{ players: RoundPlayer[] }>("GET", `/rounds/${r.id}`).then((d) => setPs(d.players)).catch(() => setPs(null)); }, [r.id]);
-  if (!ps || ps.length < 2) return null;
-  const others = ps.filter((p) => p.user_id !== uid);
-  return (
-    <Link to={`/new?again=${r.id}`} className="card again">
-      <span className="small muted">Play again</span>
-      <b className="ellipsis">{r.course_name}</b>
-      <span className="row gap-s">
-        <span className="avs">{others.slice(0, 5).map((p) => <Avatar key={p.id} name={p.name} />)}</span>
-        <span className="small ellipsis grow min0">with {others.map((p) => p.name.split(" ")[0]).join(", ")}</span>
-        <span className="go" aria-hidden="true">›</span>
-      </span>
-    </Link>
   );
 }

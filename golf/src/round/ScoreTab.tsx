@@ -3,7 +3,6 @@ import type { RoundData } from "./RoundPage";
 import { gross, gameShots, playOrder, skinsResult } from "../engine";
 import Avatar from "../lib/Avatar";
 import GameTag, { gameKind, type GameKind } from "../lib/GameTag";
-import ShouMoment, { type Moment } from "../lib/ShouMoment";
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -31,7 +30,6 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   // A correction to a hole everyone had finished: highlighted, with a short "Hole N updated" line. No auto-advance.
   const [fix, setFix] = useState<{ hole: number; pid: string; text: string } | null>(null);
   const fixTimer = useRef<number | undefined>(undefined);
-  const [moment, setMoment] = useState<Moment | null>(null);
   useEffect(() => () => window.clearTimeout(fixTimer.current), []);
   useEffect(() => { store.set(`gs_fl_${round!.id}`, String(flight)); }, [flight, round]);
   useEffect(() => { store.set(`gs_h_${round!.id}`, String(hole)); }, [hole, round]);
@@ -71,18 +69,6 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       fixTimer.current = window.setTimeout(() => setFix(null), 6000);
     }
     setMode("auto");
-    // Shou moments: a birdie or better straight away; a won skin once the hole is complete. Never blocks the next tap.
-    const next = { ...scores, [pid]: (scores[pid] || Array(18).fill(null)).map((x, k) => (k === i ? v : x)) };
-    const msgs: string[] = [];
-    if (v < par && prev !== v) msgs.push(`${d.nameOf(pid)}: ${v === 1 ? "hole in one" : v <= par - 2 ? "eagle" : "birdie"} on ${hole}`);
-    const complete = group.every((p) => gross(next, p.id, i) != null);
-    if (complete && !wasDone && d.course) d.games.forEach((g) => {
-      if (g.type !== "skins" || g.config.prize || !g.config.players.some((id) => group.some((p) => p.id === id))) return;
-      const h = skinsResult(g.config, d.lite, d.course!, next).holes[i];
-      const teams = g.config.teams && g.config.teams.length >= 2 ? g.config.teams : null;
-      if (h && h.status === "won" && h.winner) msgs.push(`${teams && h.team != null ? teams[h.team].map(d.nameOf).join(" & ") : d.nameOf(h.winner)} take${teams ? "" : "s"} ${h.value} skin${h.value === 1 ? "" : "s"}`);
-    });
-    if (msgs.length) setMoment({ id: Date.now(), title: v <= par - 2 ? "Shou! Eagle!" : v < par ? "Shou! Birdie!" : "Skin won!", line: msgs.join(" · ") });
     const left = group.filter((p) => p.id !== pid && gross(scores, p.id, i) == null);
     if (left.length) { setSel(left[0].id); return; }
     setSel(null);
@@ -183,7 +169,6 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       <p className="hint">{!live ? "This round is finished. The organiser can reopen it from Settle." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} fix={fix} />
-      <ShouMoment m={moment} />
     </div>
   );
 }

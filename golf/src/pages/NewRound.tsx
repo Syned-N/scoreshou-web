@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import Avatar from "../lib/Avatar";
-import type { Round, RoundPlayer } from "../lib/types";
+import { useNavigate } from "react-router-dom";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { BLANK, PRESETS, siValid } from "../lib/courses";
@@ -10,8 +8,6 @@ import { estimateSi, type ScannedCourse, type TeeInfo } from "../engine/scorecar
 import { shrinkPhoto } from "../lib/photo";
 
 interface Guest { name: string; handicap: number; flight: number }
-/** A player row being edited: handicap kept as typed, so "12." can become "12.4". */
-interface PlayerDraft { name: string; hcp: string; flight: number }
 
 export function parseGuests(text: string): Guest[] {
   return text.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -48,33 +44,13 @@ export default function NewRound() {
   const [tee, setTee] = useState("");
   const [cr, setCr] = useState("");
   const [slope, setSlope] = useState("");
-  const [players, setPlayers] = useState<PlayerDraft[]>([]);
-  const [pasting, setPasting] = useState(false);
-  const [paste, setPaste] = useState("");
-  const [sp] = useSearchParams();
-  const again = sp.get("again");
+  const [guests, setGuests] = useState("");
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [scanning, setScanning] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [webOpen, setWebOpen] = useState(false);
   const [webUrl, setWebUrl] = useState("");
-
-  // "Play again": same course, tees and group as an earlier round; straight to the players step.
-  useEffect(() => {
-    if (!again || !profile) return;
-    api<{ round: Round & { course_name: string; par: number[]; si: number[]; tee_name?: string | null; course_rating?: number | null; slope?: number | null; course_id?: string | null }; players: RoundPlayer[] }>("GET", `/rounds/${encodeURIComponent(again)}`)
-      .then(({ round: r, players: ps }) => {
-        const me = ps.find((p) => p.user_id === profile.id);
-        pickCourse(draftFrom({ name: r.course_name, par: r.par.map(Number), si: r.si.map(Number) }, "manual", r.course_id ?? null));
-        setTee(r.tee_name || ""); setCr(r.course_rating == null ? "" : String(r.course_rating)); setSlope(r.slope == null ? "" : String(r.slope));
-        if (me) setMyFlight(Number(me.flight) || 1);
-        setPlayers(ps.filter((p) => p !== me).map((p) => ({ name: p.name, hcp: String(Number(p.handicap)), flight: Number(p.flight) || 1 })));
-        if (r.start_hole === 10) setStart(10);
-        setStep(2);
-      })
-      .catch((e) => toast(errMsg(e)));
-  }, [again, profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Shared course library, most-played first.
   useEffect(() => {
@@ -135,14 +111,7 @@ export default function NewRound() {
     setPhoto((old) => { if (old) URL.revokeObjectURL(old); return null; });
   }
 
-  const list: Guest[] = useMemo(() => players.filter((g) => g.name.trim()).map((g) => ({ name: g.name.trim(), handicap: Number(g.hcp.replace(",", ".")) || 0, flight: g.flight })), [players]);
-  const setP = (k: number, patch: Partial<PlayerDraft>) => setPlayers((ps) => ps.map((g, j) => (j === k ? { ...g, ...patch } : g)));
-  const addPlayer = () => setPlayers((ps) => [...ps, { name: "", hcp: "", flight: ps.length ? ps[ps.length - 1].flight : myFlight }]);
-  function addPasted() {
-    const more = parseGuests(paste);
-    if (more.length) setPlayers((ps) => [...ps.filter((g) => g.name.trim()), ...more.map((g) => ({ name: g.name, hcp: String(g.handicap), flight: g.flight }))]);
-    setPaste(""); setPasting(false);
-  }
+  const list = useMemo(() => parseGuests(guests), [guests]);
   const courseOk = !!course && !!course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
   const ok = name.trim() && courseOk;
 
@@ -301,34 +270,8 @@ export default function NewRound() {
             <span><b>{profile?.display_name || "You"}</b> <span className="muted small">hcp {profile?.handicap ?? "not set"}</span></span>
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
-        </div>
-        <div className="stack-s">
-          {players.map((g, k) => (
-            <div className="pcard" key={k}>
-              <Avatar name={g.name || "?"} />
-              <input aria-label={`Player ${k + 2} name`} className="grow min0" value={g.name} maxLength={40} placeholder="Name" onChange={(e) => setP(k, { name: e.target.value })} autoFocus={!g.name && k === players.length - 1} />
-              <label className="pfield"><span>Hcp</span><input inputMode="decimal" value={g.hcp} placeholder="0" maxLength={5} onChange={(e) => setP(k, { hcp: e.target.value })} /></label>
-              <div className="pfield"><span>Flight</span>
-                <div className="stepper">
-                  <button type="button" aria-label={`${g.name || "Player"} earlier flight`} onClick={() => setP(k, { flight: Math.max(1, g.flight - 1) })}>−</button>
-                  <b>{g.flight}</b>
-                  <button type="button" aria-label={`${g.name || "Player"} later flight`} onClick={() => setP(k, { flight: Math.min(20, g.flight + 1) })}>+</button>
-                </div>
-              </div>
-              <button type="button" className="x" aria-label={`Remove ${g.name || "player"}`} onClick={() => setPlayers((ps) => ps.filter((_, j) => j !== k))}>✕</button>
-            </div>
-          ))}
-          <div className="grid2">
-            <button type="button" className="ghost" onClick={addPlayer}>+ Add player</button>
-            <button type="button" className="ghost" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste a list</button>
-          </div>
-          {pasting && (
-            <div className="card stack">
-              <label className="lbl" htmlFor="guests">One per line · name, handicap, flight</label>
-              <textarea id="guests" rows={5} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"Wei, 18, 1\nJason, 9, 2\nMarcus, 22, 2"} />
-              <button type="button" className="primary" disabled={!parseGuests(paste).length} onClick={addPasted}>Add {parseGuests(paste).length || ""} player{parseGuests(paste).length === 1 ? "" : "s"}</button>
-            </div>
-          )}
+          <label className="lbl" htmlFor="guests">Everyone else · name, handicap, flight</label>
+          <textarea id="guests" rows={6} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder={"Wei, 18, 1\nJason, 9, 2\nMarcus, 22, 2"} />
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 
