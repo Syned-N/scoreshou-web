@@ -4,12 +4,12 @@ import type { RoundData } from "./RoundPage";
 import type { RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { gamePlayers } from "../engine";
-import { parseGuests } from "../pages/NewRound";
+import GuestFields, { blankGuest, toGuests, guestsInvalid, type GuestRow } from "../lib/GuestFields";
 import Avatar from "../lib/Avatar";
 
 export default function PlayersTab({ d }: { d: RoundData }) {
   const nav = useNavigate();
-  const [guests, setGuests] = useState("");
+  const [guests, setGuests] = useState<GuestRow[]>(() => [blankGuest()]);
   const [armed, setArmed] = useState<string | null>(null);
   const link = `${window.location.origin}/join/${d.round!.invite_code}`;
   const wa = `https://wa.me/?text=${encodeURIComponent(`Scores and side games for ${d.round!.name} on GolfShou. Tap to join: ${link}`)}`;
@@ -20,9 +20,9 @@ export default function PlayersTab({ d }: { d: RoundData }) {
     try { await navigator.clipboard.writeText(link); d.toast("Invite link copied"); } catch { d.toast(link); }
   }
   async function addGuests() {
-    const list = parseGuests(guests);
-    if (!list.length) return;
-    try { await api("POST", `/rounds/${d.round!.id}/players`, { players: list }); setGuests(""); d.reload(); }
+    const list = toGuests(guests);
+    if (!list.length || guestsInvalid(guests)) return;
+    try { await api("POST", `/rounds/${d.round!.id}/players`, { players: list }); setGuests([blankGuest()]); d.reload(); }
     catch (e) { d.toast(errMsg(e)); }
   }
   async function deleteRound() {
@@ -51,9 +51,10 @@ export default function PlayersTab({ d }: { d: RoundData }) {
 
       {d.isOwner && d.live && (
         <div className="card stack">
-          <label className="lbl" htmlFor="addg">Add players · name, handicap, flight</label>
-          <textarea id="addg" rows={3} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder={"Wei, 18, 1"} />
-          <button onClick={addGuests} disabled={!guests.trim()}>Add</button>
+          <b>Add players</b>
+          <GuestFields rows={guests} onChange={setGuests} first={d.players.length + 1} />
+          <button className="primary" onClick={addGuests} disabled={!toGuests(guests).length || guestsInvalid(guests)}>
+            {toGuests(guests).length > 1 ? `Add ${toGuests(guests).length} players` : "Add player"}</button>
         </div>
       )}
 
