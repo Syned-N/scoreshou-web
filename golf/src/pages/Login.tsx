@@ -46,7 +46,7 @@ export default function Login() {
       <div className="login-hero">
         <h1 className="sr">GolfShou</h1>
         <Wordmark size="lg" tagline />
-        <Keeper mood="cheeky" size={280} className="hero-keeper" />
+        <Keeper mood="cheeky" size={278} className="hero-keeper" />
       </div>
       <div className="page narrow">
         {notice && <div className="notice">{notice}</div>}
@@ -58,7 +58,6 @@ export default function Login() {
             <input id="wname" value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
           </div>
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Continue"}</button>
-          <p className="signin-help">No email or password. This phone remembers you.</p>
           {err && <p className="err">{err}</p>}
         </form>
         {homeScreen && (

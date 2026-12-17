@@ -55,7 +55,7 @@ export default function Home() {
           <Icon name="down" size={16} />
         </Link>
         <Wordmark size="md" tagline />
-        <Keeper mood="celebrating" size={160} />
+        <Keeper mood="focused" size={174} />
       </header>
       <main className="page has-nav home-sheet">
         <div className="rounds-title">
@@ -161,7 +161,7 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
         {d && <div className="hole-count">{hole ? "Hole" : "Holes"}<b>{hole ? `${hole} of 18` : "All in"}</b></div>}
       </div>
       <div className="resume">
-        {mine != null && <div>You so far<b className="num">{money(mine)}</b></div>}
+        {mine != null && <div>You so far<b className="num" data-sign={Math.sign(mine)}>{money(mine)}</b></div>}
         <Link to={`/r/${r.id}?tab=score`} className="btn primary">Continue scoring <Icon name="next" size={16} /></Link>
       </div>
     </section>

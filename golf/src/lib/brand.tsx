@@ -27,7 +27,7 @@ export function Pin({ size = 22 }: { size?: number }) {
   return (
     <svg className="pin" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M8 22V3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-      <path d="M8 3.5l10 3.8L8 11z" fill="var(--ember)" />
+      <path d="M8 3.5l10 3.8L8 11z" fill="currentColor" />
       <ellipse cx="8" cy="22" rx="5" ry="1.2" fill="currentColor" opacity=".35" />
     </svg>
   );
@@ -37,7 +37,7 @@ export function Pin({ size = 22 }: { size?: number }) {
 export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" | "lg"; tagline?: boolean }) {
   return (
     <span className={`wordmark wm-${size}`}>
-      <Pin size={size === "lg" ? 30 : size === "md" ? 22 : 16} />
+      <Pin size={size === "lg" ? 40 : size === "md" ? 34 : 20} />
       <span className="wm-name">GolfShou</span>
       {tagline && <span className="wm-tag">More than a score.</span>}
     </span>

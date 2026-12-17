@@ -38,7 +38,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 
 export async function drawResultCard(d: CardData): Promise<Blob> {
   CUR = d.currency || "SGD";
-  try { await Promise.all([document.fonts.load(`700 40px Inter`), document.fonts.load(`600 40px Inter`), document.fonts.load('italic 600 68px "Cormorant Garamond"')]); } catch { /* fall back to system fonts */ }
+  try { await Promise.all([document.fonts.load(`700 40px Inter`), document.fonts.load(`600 40px Inter`), document.fonts.load('italic 700 68px "Cormorant Garamond"')]); } catch { /* fall back to system fonts */ }
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d")!;
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
@@ -46,7 +46,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   const inner = W - PAD * 2;
 
   // Financial summaries use the pin alone, never the Keeper.
-  ctx.font = 'italic 600 68px "Cormorant Garamond", Georgia, serif';
+  ctx.font = 'italic 700 68px "Cormorant Garamond", Georgia, serif';
   const pinX = PAD + ctx.measureText("GolfShou").width / 2;
   ctx.strokeStyle = C.edge;
   ctx.lineWidth = 3;
@@ -54,7 +54,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   ctx.moveTo(pinX, 56);
   ctx.lineTo(pinX, 90);
   ctx.stroke();
-  ctx.fillStyle = "#E8551C";
+  ctx.fillStyle = "#B89A5E";
   ctx.fill(new Path2D(`M${pinX + 1} 56l20 7-20 7z`));
   ctx.fillStyle = C.edge;
   ctx.fillText("GolfShou", PAD, 146);
