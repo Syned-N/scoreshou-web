@@ -267,7 +267,7 @@ function TransferRow({ t, d, cur, payment }: { t: Transfer; d: RoundData; cur: s
     <div className="pay">
       <div className="row between">
         <span className="min0"><b>{payer?.name}</b> <span className="muted">pays</span> <b>{payee?.name}</b></span>
-        <span className="amt num">{fmtMoney(t.amount, cur)}</span>
+        <span className={`amt num ${iAmPayer ? "neg" : iAmPayee ? "pos" : ""}`}>{fmtMoney(t.amount, cur)}</span>
       </div>
       <div className="row gap-s wrap">
         {payment && <span className={`pill ${payment.status}`}>{{ pending: "Unpaid", paid: "Marked paid", confirmed: "Received" }[payment.status]}</span>}
