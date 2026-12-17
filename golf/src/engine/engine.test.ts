@@ -308,3 +308,41 @@ describe("copying games from an earlier round", () => {
     expect(remapGame(m, old, map)).toMatchObject({ giver: "n1", receiver: "n4", strokes: 4 });
   });
 });
+
+describe("finishing a round (settleRound)", () => {
+  // Imported here so the block stands alone.
+  const load = () => import("./index");
+  const players = [{ id: "a", name: "A", handicap: 0 }, { id: "b", name: "B", handicap: 10 }, { id: "c", name: "C", handicap: 20 }];
+  const scores = { a: fill(4), b: fill(5), c: fill(6) };
+  const match = { id: "g1", type: "match" as const, config: { giver: "a", receiver: "b", strokes: 0, split: false, front: 0, back: 0, stakes: { front: 10, back: 10, overall: 20 } } };
+  const skins = { id: "g2", type: "skins" as const, config: { players: ["a", "b", "c"], stake: 5, net: false, allowance: 100, basis: "full" as const, carryover: true } };
+  const lunch = { id: "g3", type: "stroke" as const, config: { players: ["a", "b", "c"], stake: 10, allowance: 100, basis: "full" as const, prize: "Lunch" } };
+
+  it("nets sum to zero and transfers clear them", async () => {
+    const { settleRound } = await load();
+    const s = settleRound([match, skins], players, course, scores);
+    expect(Object.values(s.net).reduce((x, y) => x + y, 0)).toBeCloseTo(0, 6);
+    expect(s.net.a).toBe(40 + 18 * 10); // match: 10 + 10 + 20; skins: 18 holes x 2 payers x $5
+    const after = { ...s.net };
+    s.transfers.forEach((t) => { after[t.from] += t.amount; after[t.to] -= t.amount; });
+    Object.values(after).forEach((v) => expect(v).toBeCloseTo(0, 6));
+  });
+
+  it("prize games move no money but name who buys", async () => {
+    const { settleRound } = await load();
+    const s = settleRound([lunch], players, course, scores);
+    expect(s.transfers).toEqual([]);
+    expect(s.prizes).toHaveLength(1);
+    expect(s.prizes[0].prize).toBe("Lunch");
+  });
+
+  it("netMismatch spots changed amounts, ignores a different but equivalent split", async () => {
+    const { netMismatch } = await load();
+    const ids = ["a", "b", "c"];
+    const real = [{ from: "b", to: "a", amount: 30 }, { from: "c", to: "a", amount: 20 }];
+    expect(netMismatch(real, real, ids)).toEqual([]);
+    expect(netMismatch([{ from: "c", to: "a", amount: 20 }, { from: "b", to: "a", amount: 30 }], real, ids)).toEqual([]);
+    expect(netMismatch([{ from: "b", to: "a", amount: 31 }, { from: "c", to: "a", amount: 20 }], real, ids)).toEqual(["a", "b"]);
+    expect(netMismatch([], real, ids)).toEqual(["a", "b", "c"]);
+  });
+});

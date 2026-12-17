@@ -564,6 +564,35 @@ function rawFlows(g: GameRow, players: PlayerLite[], course: Course, scores: Sco
   }
 }
 
+/* ------------------------------------------------------------ finishing a round */
+
+export interface Settlement { net: Record<string, number>; transfers: Transfer[]; prizes: { prize: string; buyers: string[]; winners: string[] }[] }
+
+/**
+ * Everything that is locked in when a round finishes: each player's net, the transfers that clear it, and who buys each prize.
+ * The phone and the server both call this, so the server can check the phone's numbers against the saved scores.
+ */
+export function settleRound(games: GameRow[], players: PlayerLite[], course: Course, scores: Scores, nameOf: (id: string) => string = (id) => id): Settlement {
+  const flows = games.flatMap((g) => gameFlows(g, players, course, scores, nameOf));
+  const net = netBalances(flows, players.map((p) => p.id), false);
+  const prizes = games.flatMap((g) => {
+    const r = prizeResult(g, players, course, scores, nameOf);
+    return r && r.started ? [{ prize: r.prize, buyers: r.buyers, winners: r.winners }] : [];
+  });
+  return { net, transfers: minimiseTransfers(net), prizes };
+}
+
+/** Players whose net differs between two sets of transfers by a cent or more. */
+export function netMismatch(a: Transfer[], b: Transfer[], ids: string[]): string[] {
+  const cents = (ts: Transfer[]) => {
+    const m: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
+    ts.forEach((t) => { const c = Math.round(Number(t.amount) * 100); if (t.from in m) m[t.from] -= c; if (t.to in m) m[t.to] += c; });
+    return m;
+  };
+  const x = cents(a), y = cents(b);
+  return ids.filter((id) => x[id] !== y[id]);
+}
+
 /** Shots each player receives on each hole in one game (players with none are left out). */
 export function gameShots(g: GameRow, players: PlayerLite[], course: Course): Record<string, number[]> {
   switch (g.type) {
