@@ -832,16 +832,15 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
     rgba(0,58,94,.94), rgba(0,56,90,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
 }
 :root[data-theme="night"] :is(.wm-lg, .wm-md)::before { opacity: .8; }
-:root[data-theme="light"] :is(.login, .home-landscape) .scene::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#69c9fa, transparent 40%);
-}
+/* Keep the blue sky opaque through the tagline, even when the safe area changes. */
 :root[data-theme="light"] :is(.wm-lg, .wm-md)::before {
-  background: radial-gradient(ellipse 32.8% 32.8% at 50% 60%, rgba(16,56,43,.10), transparent),
-    radial-gradient(ellipse 32.8% 32.8% at 50% 60%, rgba(0,110,165,.94), rgba(0,110,165,.84) 49%,
-      rgba(0,110,165,.55) 70%, rgba(0,110,165,.12) 89%, transparent);
+  --fade: 112px;
+  inset: -100svh -50vw calc(-1 * var(--fade));
+  background: linear-gradient(to top,
+    transparent, rgba(102,192,244,.28) calc(var(--fade) * .32),
+    rgba(64,166,227,.8) calc(var(--fade) * .72),
+    #188fd1 var(--fade), #0a80bf calc(var(--fade) + 100px),
+    #036fae calc(var(--fade) + 250px));
 }
 /* Clip the italic f just below the baseline. */
 :is(.wm-lg, .wm-md) .wm-name { height: .81em; }
