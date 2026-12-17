@@ -832,15 +832,16 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
     rgba(0,58,94,.94), rgba(0,56,90,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
 }
 :root[data-theme="night"] :is(.wm-lg, .wm-md)::before { opacity: .8; }
-/* Keep the blue sky opaque through the tagline, even when the safe area changes. */
+/* Anchor the translucent tint to the tagline and ease it out over the painted sky. */
 :root[data-theme="light"] :is(.wm-lg, .wm-md)::before {
-  --fade: 112px;
-  inset: -100svh -50vw calc(-1 * var(--fade));
+  --sky-blue: 0 142 242;
+  inset: -100svh -50vw -120px;
   background: linear-gradient(to top,
-    transparent, rgba(102,192,244,.28) calc(var(--fade) * .32),
-    rgba(64,166,227,.8) calc(var(--fade) * .72),
-    #188fd1 var(--fade), #0a80bf calc(var(--fade) + 100px),
-    #036fae calc(var(--fade) + 250px));
+    transparent, rgb(var(--sky-blue) / .025) 24px,
+    rgb(var(--sky-blue) / .09) 48px, rgb(var(--sky-blue) / .18) 72px,
+    rgb(var(--sky-blue) / .27) 96px, rgb(var(--sky-blue) / .35) 120px,
+    rgb(var(--sky-blue) / .44) 168px, rgb(var(--sky-blue) / .48) 216px,
+    rgb(var(--sky-blue) / .50) 300px);
 }
 /* Clip the italic f just below the baseline. */
 :is(.wm-lg, .wm-md) .wm-name { height: .81em; }
