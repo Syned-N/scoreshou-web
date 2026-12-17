@@ -55,7 +55,7 @@ export default function Home() {
           <Icon name="down" size={16} />
         </Link>
         <Wordmark size="md" tagline />
-        <Keeper mood="focused" size={174} />
+        <Keeper mood="focused" size={212} />
       </header>
       <main className="page has-nav home-sheet">
         <div className="rounds-title">

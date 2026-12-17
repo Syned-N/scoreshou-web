@@ -46,17 +46,16 @@ export default function Login() {
       <div className="login-hero">
         <h1 className="sr">GolfShou</h1>
         <Wordmark size="lg" tagline />
-        <Keeper mood="cheeky" size={292} className="hero-keeper" />
+        <Keeper mood="cheeky" size={332} className="hero-keeper" />
       </div>
       <div className="page narrow">
         {notice && <div className="notice">{notice}</div>}
         <form className="welcome-form stack" onSubmit={go}>
           {(joining || homeScreen) && <b>{joining ? "Joining a round?" : "New to GolfShou?"}</b>}
-          <label className="sr" htmlFor="wname">Your name, as your group knows you</label>
-          <div className="name-entry">
+          <label className="name-entry" htmlFor="wname">
             <Icon name="person" />
-            <input id="wname" value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
-          </div>
+            <input id="wname" aria-label="Your name, as your group knows you" value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
+          </label>
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Continue"}</button>
           {err && <p className="err">{err}</p>}
         </form>

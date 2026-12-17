@@ -1,0 +1,30 @@
+# GolfShou design system
+
+## Reference and scope
+
+Use `scenic_pick_1148.png` for the warm light, open landscape, grass and grounded character. The written rules below take precedence. Ignore the reference lettering and extra tagline. The older eight-panel composite has insufficient resolution for detailed style decisions.
+
+## Type and colour
+
+- Set GolfShou alone in Cormorant Garamond Bold Italic, weight 700, in Antique Gold `#B89A5E`. Center the gold golf pin above it. Aim for 70% of the phone width.
+- Use Inter elsewhere, with labels at 600 and buttons and headings at 700. Keep “More than a score.” as the only tagline.
+- Use Imperial Jade `#10382B`, Fairway `#0E6B45`, Porcelain `#F6F5EF` and Antique Gold. Reserve Ember `#E8551C` for small accents.
+- Show positive live totals in Fairway and negative totals in red. Keep signs and currency codes visible. Use the calculated balance and round currency.
+
+## Controls and layout
+
+- Primary actions are pills with a vertical gradient from Fairway at the top to Imperial Jade at the bottom. Use a 1px Antique Gold border and a soft `0 0 16px rgba(184,154,94,0.35)` glow. This supersedes the flat primary button rule.
+- Use solid Porcelain and a gold person icon for the fully rounded name field. Use a 12px radius for secondary buttons.
+- Use a 4px spacing grid, 16px card padding, 16px corners and solid Porcelain card surfaces. Make tap targets at least 48px tall.
+- Keep the floating jade bar with a gold active tile. The five destinations in order are Home, Players, Games, Score and Settle. Allow room for the bottom safe area.
+- On Welcome keep the financial disclaimer small and legible. On Home keep Rounds, the active round, New round and Join by code above navigation at normal text size. Allow scrolling for extra content and larger type.
+
+## Keeper
+
+Use Cheeky on Welcome as the largest pose and Focused on Home as the second largest. Keep the paws and golf ball on the grass, with a low, soft contact shadow. The Cheeky image has a baked-in rock. Its mask follows the original 384 × 384 artwork, so check the outline if the asset changes. Focused already has a transparent lower edge.
+
+Use coloured initials for players. Keep the Keeper away from amounts, coins, payment cards, both settlement heroes and financial exports. Keep a distinct scene and heading between the Home Keeper and the balance.
+
+## Review
+
+Check Light and Night at 390px wide and verify the narrow layout too. Use fictional players and Larkspur Glen with mocked local responses. Do not copy course lengths or financial figures from reference images. Preserve the settlement engine, scorecard scanning, course editing and finish-round actions.
