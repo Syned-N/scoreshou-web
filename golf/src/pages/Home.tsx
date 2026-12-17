@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { INSTALL_PARAM, isIOS, isStandalone } from "../lib/install";
 import { api, errMsg } from "../lib/api";
@@ -10,6 +10,31 @@ import { currencyOr, signedMoney } from "../engine/money";
 import { EmptyState, Keeper, Scene, Wordmark } from "../lib/brand";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
 import Icon from "../lib/Icon";
+
+function HomeShortcuts() {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState("Activity");
+
+  return (
+    <>
+      <div className="home-shortcuts">
+        {(["Activity", "Messages"] as const).map((name) => (
+          <button key={name} aria-label={name} aria-haspopup="dialog" onClick={() => {
+            setTitle(name);
+            sheet.current?.showModal();
+          }}>
+            <Icon name={name === "Activity" ? "bell" : "message"} size={24} />
+          </button>
+        ))}
+      </div>
+      <dialog ref={sheet} className="shortcut-sheet" aria-labelledby="shortcut-title">
+        <h2 id="shortcut-title">{title}</h2>
+        <p>Coming soon</p>
+        <form method="dialog"><button className="primary">Close</button></form>
+      </dialog>
+    </>
+  );
+}
 
 export default function Home() {
   const { profile, toast } = useSession();
@@ -54,6 +79,7 @@ export default function Home() {
           <span className="ellipsis">{profile?.display_name || "Profile"}</span>
           <Icon name="down" size={16} />
         </Link>
+        <HomeShortcuts />
         <Wordmark size="md" tagline />
         <Keeper mood="focused" size={212} />
       </header>
