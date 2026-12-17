@@ -394,10 +394,6 @@ details.more > .stack { padding: 6px 0 4px; }
 .feedline i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--acc); }
 :root[data-theme="night"] .feedline { background: var(--s3); color: var(--ink); }
 .pastnet { font: 700 24px var(--num); }
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.steps div { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; color: var(--dim); }
-.steps div::before { content: ""; height: 6px; border-radius: 99px; background: var(--s3); }
-.steps div.on { color: var(--pos); font-weight: 700; } .steps div.on::before, .steps div.done::before { background: var(--go); }
 
 /* Staging builds only (IS_STAGING in App.tsx). */
 :root[data-theme="light"] .staging-bar:has(~ .login) { position: relative; z-index: 1; }
@@ -673,14 +669,6 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 .keeper.ph { background: var(--s1); border-radius: 28%; }
 
 /* ---------- profile steps */
-.setup .page { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
-.setuphead { display: flex; align-items: center; justify-content: space-between; }
-.steps3 { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: st; }
-.steps3 li { counter-increment: st; font-size: var(--fs-small); font-weight: 600; color: var(--dim); padding-top: 8px; border-top: 3px solid var(--s3); }
-.steps3 li::before { content: counter(st) " "; }
-.steps3 li.on { color: var(--jade); border-top-color: var(--gold); }
-.steps3 li.done { color: var(--fairway); border-top-color: var(--fairway); }
-:root[data-theme="night"] .steps3 li.on { color: var(--ink); }
 .payfields { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .payfields legend { padding: 0; margin-bottom: 4px; }
 .paypick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -690,7 +678,6 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 h2.sect { margin-top: 0; }
 
 /* ---------- New round */
-.titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .unitseg { flex-wrap: nowrap; }
 .unitseg button { min-height: 44px; flex: 0 0 auto; }
 .pc-pay select { min-height: 44px; }
@@ -790,7 +777,6 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 
 /* ---------- Players, Profile, Past rounds */
 .pmeta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.profhead { display: flex; align-items: center; gap: 12px; padding: 4px; }
 .pastrow { gap: 12px; }
 .pastlink { color: inherit; text-decoration: none; display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
 .pastright { align-items: flex-end; flex: none; }
@@ -1097,3 +1083,115 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   .home-sheet { gap: 4px; }
   .rounds-title { margin-bottom: -4px; }
 }
+
+/* Profile and round setup. Keep the painted fairway behind the Keeper only. */
+body:has(.heritage-form)::before { background: var(--jade); }
+body:has(.heritage-form) .topbar { margin-top: env(safe-area-inset-top); }
+body:has(.heritage-form) .topbar .back { width: 48px; height: 48px; }
+body:has(.heritage-form) .topbar .infochip { min-height: 48px; }
+.page.heritage-form { padding: 0 16px calc(112px + env(safe-area-inset-bottom)); gap: 16px; }
+.setup .page.heritage-form { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.setup-header { margin-inline: -16px; }
+.setup-view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: url("/scenes/welcome-day.webp") center 56% / 100% 320% no-repeat;
+  border-bottom: 1px solid var(--gold);
+}
+:root[data-theme="night"] .setup-view { background-image: url("/scenes/welcome-night.webp"); }
+.setup-view .keeper::before {
+  content: "";
+  position: absolute;
+  inset: 84% 6% 6%;
+  background: var(--jade);
+  filter: blur(5px);
+  border-radius: 50%;
+}
+.setup-view img { position: relative; }
+.setup-caption {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  padding: 12px 16px;
+  color: var(--porcelain);
+  background: var(--jade);
+  font: 700 20px/24px var(--ui);
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+}
+.setup-caption .av { box-shadow: 0 0 0 2px var(--gold); }
+.setup-progress {
+  display: flex;
+  position: relative;
+  justify-content: space-around;
+  list-style: none;
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--porcelain);
+  color: var(--jade);
+  border-bottom: 1px solid var(--gold);
+}
+.setup-progress::before { content: ""; position: absolute; top: 28px; inset-inline: 20%; height: 1px; background: var(--gold); }
+.setup-progress li { display: grid; position: relative; justify-items: center; gap: 4px; width: 33%; font: 600 14px/20px var(--ui); }
+.setup-progress span { display: grid; place-items: center; border-radius: 50%; width: 32px; height: 32px; background: var(--porcelain); border: 1px solid var(--gold); }
+.setup-progress [aria-current] { font-weight: 700; }
+.setup-progress [aria-current] span { background: var(--fairway); color: var(--porcelain); }
+.heritage-form :is(.card, .tile, .notice, .pcard) {
+  --ink: var(--jade); --dim: var(--jade); --muted-ink: var(--jade);
+  --s1: var(--porcelain); --s2: var(--porcelain); --s3: var(--porcelain);
+  --solid: var(--jade); --on-solid: var(--porcelain); --gold-ink: var(--jade);
+  --primary: var(--fairway); --pos: var(--fairway);
+  color-scheme: light;
+  color: var(--jade);
+  background: var(--porcelain);
+  padding: 16px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.heritage-form :is(input:not([type=checkbox],[type=radio]), select, button, .btn, summary) { min-height: 48px; }
+.heritage-form :is(input:not([type=checkbox],[type=radio]),select,button:not(.primary,.card,.tile),.ghost) { border-radius: 12px; }
+.heritage-form summary { line-height: 48px; }
+.heritage-form .lbl { font: 600 16px/20px var(--ui); color: var(--ink); }
+.heritage-form .stack { gap: 12px; }
+.heritage-form .paypick button[aria-checked=true] { color: var(--porcelain); background: var(--fairway); }
+.heritage-form .pcard .pc-row { padding-left: 0; gap: 8px; }
+.heritage-form .pc-pay .pc-num { width: 100%; }
+.heritage-form .pc-pay select { flex: 1; min-width: 0; }
+.heritage-form .pill.good, .heritage-form .gtag.icon { background: var(--fairway); color: var(--porcelain); }
+.heritage-form .gtag.icon { width: 32px; height: 32px; border-radius: 12px; }
+.heritage-form .gtag.icon svg { width: 20px; height: 20px; }
+.heritage-form .pcard .status { margin-left: 0; }
+.heritage-form .pcard .pc-num input { width: 48px; }
+.heritage-form .pcard .pc-top .g-del { width: 48px; }
+.heritage-form .pcard .pc-top input { padding-inline: 8px; }
+.heritage-form .card .row.between { gap: 8px; }
+.heritage-form .card .row.between .min0 { overflow-wrap: anywhere; }
+.heritage-form .card .av { box-shadow: none; }
+.heritage-form .pc-pay input { flex-basis: 100%; }
+.heritage-form .pc-top input { min-width: 0; }
+.heritage-form .tiles { gap: 12px; }
+.heritage-form .tile { text-align: left; }
+.page.in-round:has(.heritage-form) { padding: 0 16px calc(112px + env(safe-area-inset-bottom)); background: var(--bg); }
+
+/* Keep scrolling fields clear of the fixed navigation and phone insets. */
+body:has(.heritage-form) .tabbar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  pointer-events: none;
+}
+.heritage-form :is(input, select, button, summary) {
+  scroll-margin-block: calc(152px + env(safe-area-inset-top)) calc(96px + env(safe-area-inset-bottom));
+}
+.heritage-form .setup-caption strong { overflow-wrap: anywhere; min-width: 0; }
+.heritage-form .card input:not([type=checkbox],[type=radio]), .heritage-form select { max-width: 100%; }
