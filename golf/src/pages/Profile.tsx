@@ -5,6 +5,7 @@ import { useSession } from "../lib/session";
 import { api, errMsg, getToken } from "../lib/api";
 import { parsePayNow } from "../engine/paynow";
 import { TopBar } from "../App";
+import { SocialButtons, authConfig, type AuthConfig, type Provider } from "../lib/social";
 
 interface Stats { rounds: number; net: number; won: number; lost: number; best: number; worst: number; prizes: { prize: string; won: number; bought: number }[] }
 const cash = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString();
@@ -83,6 +84,7 @@ export default function Profile() {
           <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
         </form>
 
+        <SignInCard />
         <ThemeCard />
 
         <div className="card stack">
@@ -101,6 +103,41 @@ export default function Profile() {
 }
 
 /** Auto follows the phone's light or dark setting; Light and Night stay put. Saved on this phone only. */
+const PNAME: Record<Provider, string> = { google: "Google", apple: "Apple", facebook: "Facebook" };
+
+/** Link Google, Apple or Facebook to this player, so signing in on a new phone brings everything back. */
+function SignInCard() {
+  const { toast } = useSession();
+  const [cfg, setCfg] = useState<AuthConfig | null>(null);
+  const [mine, setMine] = useState<Provider[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [armed, setArmed] = useState<Provider | null>(null);
+  const load = () => api<{ provider: Provider }[]>("GET", "/auth/identities").then((r) => setMine(r.map((x) => x.provider))).catch(() => setMine([]));
+  useEffect(() => { authConfig().then(setCfg); load(); }, []);
+  if (!cfg) return null;
+  const on = (Object.keys(PNAME) as Provider[]).filter((p) => cfg[p]);
+  const staging = import.meta.env.VITE_STAGE === "staging";
+  if (!on.length && !mine.length && !staging) return null;
+  async function unlink(p: Provider) {
+    if (armed !== p) { setArmed(p); setTimeout(() => setArmed(null), 3500); return; }
+    try { await api("DELETE", `/auth/identities/${p}`); setArmed(null); load(); toast(`${PNAME[p]} unlinked`); } catch (e) { toast(errMsg(e)); }
+  }
+  const left = on.filter((p) => !mine.includes(p));
+  return (
+    <div className="card stack">
+      <b>Sign-in</b>
+      <span className="small muted">Link an account you already have. Then on a new phone, sign in with it and your rounds come back. GolfShou only keeps the account's id, not your email or password.</span>
+      {mine.map((p) => (
+        <div className="idrow" key={p}><span>✓ {PNAME[p]}</span>
+          <button className={`small ${armed === p ? "armed" : "ghost"}`} onClick={() => unlink(p)}>{armed === p ? "Unlink?" : "Unlink"}</button></div>
+      ))}
+      {left.length > 0 && <SocialButtons mode="link" only={left} onError={setErr} onDone={(r) => { setErr(null); if (r.linked) { toast(`${PNAME[r.linked]} linked`); load(); } }} />}
+      {err && <p className="err">{err}</p>}
+      {!on.length && staging && <span className="small muted">Staging: Google, Apple and Facebook sign-in are built but switched off until their app ids are added.</span>}
+    </div>
+  );
+}
+
 function ThemeCard() {
   const [t, setT] = useState<ThemeChoice>(getTheme);
   const pick = (v: ThemeChoice) => { setTheme(v); setT(v); };

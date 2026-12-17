@@ -4,10 +4,14 @@ import { useSession } from "../lib/session";
 import { errMsg } from "../lib/api";
 import Shou from "../lib/Shou";
 import { isStandalone, tokenFromLink } from "../lib/install";
+import { SocialButtons } from "../lib/social";
+import type { Profile } from "../lib/types";
 
 /** First visit on a phone: just a name. No email, no password. */
 export default function Login() {
-  const { signUp, signInWithToken, notice } = useSession();
+  const { signUp, signInWithToken, adopt, notice } = useSession();
+  const [socialErr, setSocialErr] = useState<string | null>(null);
+  const [hasSocial, setHasSocial] = useState(false);
   const [link, setLink] = useState("");
   const [linkErr, setLinkErr] = useState<string | null>(null);
   const homeScreen = isStandalone();
@@ -51,8 +55,15 @@ export default function Login() {
             {linkErr && <p className="err">{linkErr}</p>}
           </form>
         )}
+        <div className="card stack" hidden={!hasSocial}>
+          <b>{joining ? "Joining a round?" : "Welcome"}</b>
+          <span className="small muted">Sign in with an account you already have. On a new phone, the same account brings back your rounds.</span>
+          <SocialButtons mode="signin" onError={setSocialErr} onDone={(r) => { setHasSocial(true); if (r.token) adopt(r.token, r.profile as Profile); }} onShown={setHasSocial} />
+          {socialErr && <p className="err">{socialErr}</p>}
+          <div className="orline">or just your name</div>
+        </div>
         <form className="card stack" onSubmit={go}>
-          <b>{joining ? "Joining a round?" : homeScreen ? "New to GolfShou?" : "Welcome"}</b>
+          <b>{hasSocial ? "Your name" : joining ? "Joining a round?" : homeScreen ? "New to GolfShou?" : "Welcome"}</b>
           <label className="lbl" htmlFor="wname">Your name, as your group knows you</label>
           <input id="wname" autoFocus={!homeScreen} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Start"}</button>

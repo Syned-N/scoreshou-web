@@ -8,6 +8,7 @@ interface Ctx {
   loading: boolean;
   signUp: (name: string) => Promise<void>;
   signInWithToken: (token: string) => Promise<boolean>;
+  adopt: (token: string, profile: Profile) => void;
   notice: string | null;
   refreshProfile: () => Promise<void>;
   signOut: () => void;
@@ -72,6 +73,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     catch { setToken(before); return false; }
   }, []);
 
+  /** A sign-in that came back with its own token (Google, Apple, Facebook). */
+  const adopt = useCallback((token: string, p: Profile) => { setToken(token); setProfile(num(p)); setNotice(null); }, []);
+
   const signOut = useCallback(() => { setToken(null); setProfile(null); }, []);
 
   const toast = useCallback((m: string) => {
@@ -81,7 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <SessionCtx.Provider value={{ profile, loading, signUp, signInWithToken, notice, refreshProfile, signOut, toast }}>
+    <SessionCtx.Provider value={{ profile, loading, signUp, signInWithToken, adopt, notice, refreshProfile, signOut, toast }}>
       {children}
       {msg && <div className="toast" role="status">{msg}</div>}
     </SessionCtx.Provider>
