@@ -17,7 +17,7 @@
   --t-acc: #FDE7DC; --acc-ink: #A83C10;
   /* One colour per game type: tag background / tag ink. Same on Games, Score and Settle (kept from batch C). */
   --g-match: #E2EBFA; --g-match-ink: #1D4C99; --g-skins: #E3F1E8; --g-skins-ink: #0B6436; --g-buggy: #DCF1EF; --g-buggy-ink: #0D5A55;
-  --g-bonus: #FFF1CF; --g-bonus-ink: #6E4A00; --g-vegas: #F7E0EE; --g-vegas-ink: #85205F; --g-stableford: #ECE6FB; --g-stableford-ink: #4A2D9A;
+  --g-bonus: #FFF1CF; --g-bonus-ink: #6E4A00; --g-vegas: #F7E0EE; --g-vegas-ink: #85205F; --g-sixes: #DDEFF8; --g-sixes-ink: #0B4E72; --g-split: #FBE4DF; --g-split-ink: #8A2B1B; --g-stableford: #ECE6FB; --g-stableford-ink: #4A2D9A;
   --g-stroke: #E5E9EF; --g-stroke-ink: #2F4257; --g-target: #F2E6DA; --g-target-ink: #683B19; --g-lunch: #ECEFD6; --g-lunch-ink: #4A5410;
   --hero: #10382B; --hero2: #0A281F; --hero-ink: #FFFFFF; --hero-dim: #CFE3D7; --hero-num: #FFFFFF; --hero-edge: transparent; --hero-glow: none; --hero-btn: #FFFFFF; --hero-btn-ink: #10382B;
   --ui: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -38,7 +38,7 @@
   --sel: #294636; --sel-ring: #9AD8B1; --focus: #9AD8B1;
   --t-acc: #4A2412; --acc-ink: #FF9B70;
   --g-match: #1C2B44; --g-match-ink: #A9C7FF; --g-skins: #143D2A; --g-skins-ink: #7FE7B0; --g-buggy: #12383A; --g-buggy-ink: #84E0D9;
-  --g-bonus: #3A2E0E; --g-bonus-ink: #FFD257; --g-vegas: #40182F; --g-vegas-ink: #FFB0E0; --g-stableford: #2A2440; --g-stableford-ink: #CFC4FF;
+  --g-bonus: #3A2E0E; --g-bonus-ink: #FFD257; --g-vegas: #40182F; --g-vegas-ink: #FFB0E0; --g-sixes: #10303F; --g-sixes-ink: #92D5F5; --g-split: #3F1D18; --g-split-ink: #FFB6A8; --g-stableford: #2A2440; --g-stableford-ink: #CFC4FF;
   --g-stroke: #26303C; --g-stroke-ink: #C3D0E0; --g-target: #3A2A1E; --g-target-ink: #F0C9A6; --g-lunch: #2E3315; --g-lunch-ink: #DDE79A;
   --hero: #10382B; --hero2: #0A281F; --hero-ink: #F5F6F0; --hero-dim: #CFE3D7; --hero-num: #9AD8B1; --hero-edge: #2C5A47; --hero-glow: none; --hero-btn: #9AD8B1; --hero-btn-ink: #0A281F;
 }
@@ -425,6 +425,7 @@ details.more > .stack { padding: 6px 0 4px; }
 .g-vegas { --gt: var(--g-vegas); --gti: var(--g-vegas-ink); } .g-stableford { --gt: var(--g-stableford); --gti: var(--g-stableford-ink); }
 .g-stroke { --gt: var(--g-stroke); --gti: var(--g-stroke-ink); } .g-target { --gt: var(--g-target); --gti: var(--g-target-ink); }
 .g-lunch { --gt: var(--g-lunch); --gti: var(--g-lunch-ink); }
+.g-sixes { --gt: var(--g-sixes); --gti: var(--g-sixes-ink); } .g-split { --gt: var(--g-split); --gti: var(--g-split-ink); }
 .linerow .glabel { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 /* Money changing hands. */
@@ -501,3 +502,6 @@ details.more > .stack { padding: 6px 0 4px; }
   .holehero .hnum { font-size: 54px; }
 }
 .prow2 .sub { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tbl .tr.sixrow { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
+.tbl .tr.sixrow > span.min0 { display: flex; flex-direction: column; }
+.tbl .tr.srow { grid-template-columns: minmax(0, 1fr) 64px 84px; }

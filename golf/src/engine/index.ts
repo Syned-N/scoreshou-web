@@ -472,6 +472,126 @@ export function vegasFlows(cfg: VegasConfig, players: PlayerLite[], course: Cour
   return flows;
 }
 
+/* ------------------------------------------------------------ shared: strokes for a small group */
+
+interface GroupHcp { net: boolean; allowance: number; basis: "full" | "low"; custom?: Record<string, number> | null }
+
+/** Shots per hole for each player in a group game, off the group's low handicap (or the group's own numbers). */
+export function groupStrokes(ids: string[], cfg: GroupHcp, players: PlayerLite[], si: number[]): Record<string, number[]> {
+  const ps = ids.map((id) => players.find((p) => p.id === id)).filter(Boolean) as PlayerLite[];
+  const low = Math.min(...ps.map((p) => p.handicap));
+  const asSkins: SkinsConfig = { players: ids, stake: 0, net: cfg.net, allowance: cfg.allowance, basis: cfg.basis, carryover: false, custom: cfg.custom };
+  return Object.fromEntries(ps.map((p) => [p.id, cfg.net ? allocate(skinsPlayerStrokes(asSkins, p, low), si) : Array(HOLES).fill(0)]));
+}
+
+/* ------------------------------------------------------------ Sixes (partners rotate every six holes) */
+
+export interface SixesConfig extends PrizeOpt {
+  players: [string, string, string, string]; // A, B, C, D
+  stake: number;           // per leg: each player on the losing pair pays one player on the winning pair
+  net: boolean;
+  allowance: number;
+  basis: "full" | "low";
+  custom?: Record<string, number> | null;
+}
+
+/** The three pairings: A+B v C+D, A+C v B+D, A+D v B+C. Everyone partners everyone once. */
+export function sixesPairs(cfg: SixesConfig): [[string, string], [string, string]][] {
+  const [a, b, c, d] = cfg.players;
+  return [[[a, b], [c, d]], [[a, c], [b, d]], [[a, d], [b, c]]];
+}
+
+export interface SixesLeg {
+  leg: number;              // 0, 1, 2
+  holes: number[];          // hole indexes in play order
+  pairs: [[string, string], [string, string]];
+  outcomes: ("W" | "L" | "H" | null)[]; // from the first pair's side, per hole of this leg
+  diff: number;             // + first pair up
+  played: number;
+  remaining: number;
+  done: boolean;            // all six played, or a lead bigger than the holes left
+}
+
+export function sixesResult(cfg: SixesConfig, players: PlayerLite[], course: Course, scores: Scores): SixesLeg[] {
+  const st = groupStrokes(cfg.players, cfg, players, course.si);
+  const order = playOrder(course);
+  const net = (id: string, i: number) => { const g = gross(scores, id, i); return g == null || !st[id] ? null : g - st[id][i]; };
+  return sixesPairs(cfg).map((pairs, leg) => {
+    const holes = order.slice(leg * 6, leg * 6 + 6);
+    let diff = 0, played = 0, over = false;
+    const outcomes = holes.map((i) => {
+      const [x1, x2, y1, y2] = [...pairs[0], ...pairs[1]].map((id) => net(id, i));
+      if (x1 == null || x2 == null || y1 == null || y2 == null) return null;
+      const x = Math.min(x1, x2), y = Math.min(y1, y2);
+      const o = x < y ? "W" : y < x ? "L" : "H";
+      if (!over) { played++; if (o === "W") diff++; else if (o === "L") diff--; if (Math.abs(diff) > 6 - played) over = true; }
+      return o;
+    });
+    const remaining = 6 - played;
+    return { leg, holes, pairs, outcomes, diff, played, remaining, done: remaining === 0 || Math.abs(diff) > remaining };
+  });
+}
+
+export function sixesFlows(cfg: SixesConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
+  const flows: Flow[] = [];
+  if (!cfg.stake) return flows;
+  sixesResult(cfg, players, course, scores).forEach((l) => {
+    if (!l.diff) return;
+    const [win, lose] = l.diff > 0 ? [l.pairs[0], l.pairs[1]] : [l.pairs[1], l.pairs[0]];
+    [0, 1].forEach((k) => flows.push({ from: lose[k], to: win[k], amount: cfg.stake, decided: l.done, label: `${label} · holes ${l.holes[0] + 1}–${l.holes[5] + 1}` }));
+  });
+  return flows;
+}
+
+/* ------------------------------------------------------------ 6-Point Split (three players) */
+
+export interface SplitConfig extends PrizeOpt {
+  players: [string, string, string];
+  stake: number;           // $ per point of difference between each pair
+  net: boolean;
+  allowance: number;
+  basis: "full" | "low";
+  custom?: Record<string, number> | null;
+}
+
+/** 6 points a hole: 4-2-0. Ties share: 3-3-0, 4-1-1, 2-2-2. */
+export function splitPoints(nets: [number, number, number]): [number, number, number] {
+  const [a, b, c] = nets;
+  const rank = (v: number) => nets.filter((x) => x < v).length;            // players strictly better
+  const ties = (v: number) => nets.filter((x) => x === v).length;
+  const pts = [4, 2, 0];
+  return [a, b, c].map((v) => { const r = rank(v), t = ties(v); return sum(pts.slice(r, r + t)) / t; }) as [number, number, number];
+}
+
+export interface SplitHole { hole: number; points: [number, number, number] | null }
+
+export function splitResult(cfg: SplitConfig, players: PlayerLite[], course: Course, scores: Scores) {
+  const st = groupStrokes(cfg.players, cfg, players, course.si);
+  const totals: Record<string, number> = Object.fromEntries(cfg.players.map((id) => [id, 0]));
+  let played = 0;
+  const holes: SplitHole[] = playOrder(course).map((i) => {
+    const nets = cfg.players.map((id) => { const g = gross(scores, id, i); return g == null || !st[id] ? null : g - st[id][i]; });
+    if (nets.some((v) => v == null)) return { hole: i + 1, points: null };
+    const p = splitPoints(nets as [number, number, number]);
+    cfg.players.forEach((id, k) => { totals[id] += p[k]; });
+    played++;
+    return { hole: i + 1, points: p };
+  });
+  return { holes, totals, played, strokes: st };
+}
+
+export function splitFlows(cfg: SplitConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
+  const flows: Flow[] = [];
+  if (!cfg.stake) return flows;
+  const { totals } = splitResult(cfg, players, course, scores);
+  const [a, b, c] = cfg.players;
+  ([[a, b], [a, c], [b, c]] as [string, string][]).forEach(([x, y]) => {
+    const d = totals[x] - totals[y];
+    if (d) flows.push({ from: d > 0 ? y : x, to: d > 0 ? x : y, amount: r2(Math.abs(d) * cfg.stake), decided: true, label });
+  });
+  return flows;
+}
+
 /* ------------------------------------------------------------ settlement */
 
 export function netBalances(flows: Flow[], ids: string[], decidedOnly: boolean): Record<string, number> {
@@ -514,7 +634,9 @@ export type GameRow =
   | { id: string; type: "stroke"; config: PotConfig }
   | { id: string; type: "bonus"; config: BonusConfig }
   | { id: string; type: "target"; config: TargetConfig }
-  | { id: string; type: "vegas"; config: VegasConfig };
+  | { id: string; type: "vegas"; config: VegasConfig }
+  | { id: string; type: "sixes"; config: SixesConfig }
+  | { id: string; type: "split"; config: SplitConfig };
 
 export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
   switch (g.type) {
@@ -525,6 +647,8 @@ export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
     case "bonus": return `Birdies (${g.config.players.length})`;
     case "target": return `${nameOf(g.config.a)} v ${nameOf(g.config.b)} targets`;
     case "vegas": return `Vegas ${nameOf(g.config.teamA[0])} & ${nameOf(g.config.teamA[1])} v ${nameOf(g.config.teamB[0])} & ${nameOf(g.config.teamB[1])}`;
+    case "sixes": return `Sixes (${g.config.players.map(nameOf).join(", ")})`;
+    case "split": return `6-Point Split (${g.config.players.map(nameOf).join(", ")})`;
   }
 }
 
@@ -561,6 +685,8 @@ function rawFlows(g: GameRow, players: PlayerLite[], course: Course, scores: Sco
     case "bonus": return bonusFlows(g.config, course, scores, label);
     case "target": return targetFlows(g.config, scores, label);
     case "vegas": return vegasFlows(g.config, players, course, scores, label);
+    case "sixes": return sixesFlows(g.config, players, course, scores, label);
+    case "split": return splitFlows(g.config, players, course, scores, label);
   }
 }
 
@@ -599,6 +725,8 @@ export function gameShots(g: GameRow, players: PlayerLite[], course: Course): Re
     case "match": return { [g.config.receiver]: matchStrokes(g.config, course.si) };
     case "skins": return g.config.net ? skinsStrokes(g.config, players, course.si) : {};
     case "vegas": return g.config.net ? vegasStrokes(g.config, players, course.si) : {};
+    case "sixes":
+    case "split": return g.config.net ? groupStrokes(g.config.players, g.config, players, course.si) : {};
     case "stableford":
     case "stroke": {
       const cfg = g.config;
