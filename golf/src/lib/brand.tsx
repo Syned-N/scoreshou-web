@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /**
  * The Keeper (the young Pixiu) in one of five poses. These are image slots: drop the finished art in
@@ -67,8 +67,31 @@ export function sceneFiles(name: SceneName, key = ""): [string, string] {
 }
 export function Scene({ name, k = "" }: { name: SceneName; k?: string }) {
   const [day, night] = sceneFiles(name, k);
-  const style = { ["--art-day" as string]: `url("/scenes/${day}.jpg")`, ["--art-night" as string]: `url("/scenes/${night}.jpg")` };
-  return <div className={`scene scene-${name}`} data-day={day} data-night={night} style={style} aria-hidden="true" />;
+  const tint = useId();
+  const style = {
+    ["--sky-tint" as string]: `url("#${tint}")`,
+    ["--art-day" as string]: `url("/scenes/${day}.jpg")`,
+    ["--art-night" as string]: `url("/scenes/${night}.jpg")`,
+  };
+  return (
+    <div className={`scene scene-${name}`} data-day={day} data-night={night} style={style} aria-hidden="true">
+      {name === "home" && (
+        <svg width="0" height="0" focusable="false">
+          {/* Use the blue sky and green grass as masks for Imperial Jade.
+              Only soften the mask, leaving the landscape itself sharp. */}
+          <filter id={tint} colorInterpolationFilters="sRGB">
+            <feColorMatrix in="SourceGraphic" result="sky"
+              values="0 0 0 0 .063  0 0 0 0 .22  0 0 0 0 .17  -6 0 6 0 .2" />
+            <feColorMatrix in="SourceGraphic" result="grass"
+              values="0 0 0 0 .063  0 0 0 0 .22  0 0 0 0 .17  0 1.8 -1.8 0 -.15" />
+            <feBlend in="grass" in2="sky" />
+            <feGaussianBlur stdDeviation="20" edgeMode="duplicate" result="tint" />
+            <feBlend in="tint" in2="SourceGraphic" />
+          </filter>
+        </svg>
+      )}
+    </div>
+  );
 }
 
 /** An empty or waiting state: small Keeper, one line of what's happening, and what to do next. */
