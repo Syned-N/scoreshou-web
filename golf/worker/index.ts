@@ -15,6 +15,8 @@
 import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } from "../src/engine/scorecard";
 
 /** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
+import { netMismatch, settleRound, type Course, type GameRow, type PlayerLite, type Scores } from "../src/engine";
+
 export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; SCAN_DAILY_CAP?: string; STAGE?: string }
 const scanKey = (env: Env) => (env.ANTHROPIC_API_KEY || env.anthropic_api_key || "").trim();
 
@@ -449,29 +451,30 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
   needOwner(r, "finish the round");
   // Finishing again would wipe transfers already marked paid or confirmed. Reopen first (which refuses while any are paid).
   if (r.status !== "live") fail(409, "This round is already finished. Reopen it first to change the transfers.");
-  const { results } = await env.DB.prepare("SELECT id FROM round_players WHERE round_id = ?").bind(r.id).all<{ id: string }>();
-  const ids = new Set(results.map((x) => x.id));
-  const list: { from: string; to: string; amount: number }[] = Array.isArray(body.transfers) ? body.transfers : [];
+
+  // The server works the money out again from the saved scores and games; what it stores is its own result.
+  const st = await roundState(env, r.id);
+  const ps = st.players as { id: string; name: string; handicap: number }[];
+  const lite: PlayerLite[] = ps.map((p) => ({ id: p.id, name: p.name, handicap: Number(p.handicap) }));
+  const scores: Scores = Object.fromEntries(ps.map((p) => [p.id, Array<number | null>(18).fill(null)]));
+  (st.scores as { player_id: string; hole: number; strokes: number }[]).forEach((x) => { if (scores[x.player_id]) scores[x.player_id][x.hole - 1] = x.strokes; });
+  const round = st.round as { par: unknown[]; si: unknown[]; start_hole?: number };
+  const course: Course = { par: round.par.map(Number), si: round.si.map(Number), start: round.start_hole === 10 ? 10 : 1 };
+  const names = new Map(ps.map((p) => [p.id, p.name]));
+  const mine = settleRound(st.games as unknown as GameRow[], lite, course, scores, (id) => names.get(id) || "?");
+
+  const sent = (Array.isArray(body.transfers) ? body.transfers : []).map((x: { from?: unknown; to?: unknown; amount?: unknown }) => ({ from: String(x?.from), to: String(x?.to), amount: Number(x?.amount) }));
+  const off = netMismatch(sent, mine.transfers, lite.map((p) => p.id));
+  if (off.length) fail(409, `The amounts on this phone don't match the saved scores (${off.map((id) => names.get(id) || "?").join(", ")}). Wait a few seconds for scores to save, then tap Finish again.`);
+
   const t = now();
-  const inserts = list.map((x) => {
-    if (!ids.has(x.from) || !ids.has(x.to)) fail(400, "Transfer names a player outside this round");
-    const amt = Math.round(Number(x.amount) * 100) / 100;
-    if (!(amt > 0)) fail(400, "Transfer amounts must be positive");
-    return env.DB.prepare("INSERT INTO payments (id, round_id, from_player, to_player, amount, status, created_at) VALUES (?,?,?,?,?,'pending',?)")
-      .bind(uuid(), r.id, x.from, x.to, amt, t);
-  });
-  const idList = (x: unknown) => (Array.isArray(x) ? x.filter((v) => typeof v === "string" && ids.has(v)) : []);
-  const prizes = (Array.isArray(body.prizes) ? body.prizes : []).slice(0, 30).flatMap((x: { prize?: unknown; buyers?: unknown; winners?: unknown }) => {
-    const prize = typeof x?.prize === "string" ? x.prize.trim().slice(0, 24) : "";
-    if (!prize) return [];
-    return [env.DB.prepare("INSERT INTO prizes (id, round_id, prize, buyers, winners, created_at) VALUES (?,?,?,?,?,?)")
-      .bind(uuid(), r.id, prize, JSON.stringify(idList(x.buyers)), JSON.stringify(idList(x.winners)), t)];
-  });
   await env.DB.batch([
     env.DB.prepare("DELETE FROM payments WHERE round_id = ?").bind(r.id),
     env.DB.prepare("DELETE FROM prizes WHERE round_id = ?").bind(r.id),
-    ...inserts,
-    ...prizes,
+    ...mine.transfers.map((x) => env.DB.prepare("INSERT INTO payments (id, round_id, from_player, to_player, amount, status, created_at) VALUES (?,?,?,?,?,'pending',?)")
+      .bind(uuid(), r.id, x.from, x.to, x.amount, t)),
+    ...mine.prizes.slice(0, 30).map((x) => env.DB.prepare("INSERT INTO prizes (id, round_id, prize, buyers, winners, created_at) VALUES (?,?,?,?,?,?)")
+      .bind(uuid(), r.id, x.prize.slice(0, 24), JSON.stringify(x.buyers), JSON.stringify(x.winners), t)),
     env.DB.prepare("UPDATE rounds SET status = 'finished' WHERE id = ?").bind(r.id),
     bump(env, r.id),
   ]);
