@@ -823,7 +823,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   z-index: -1;
   inset: -100% -80% -50%;
   background: radial-gradient(ellipse 50% 50% at 50% 50%,
-    rgba(16,56,43,.45), rgba(0,54,83,.48) 40%, transparent 100%),
+    rgba(16,56,43,.30), rgba(0,54,83,.32) 40%, transparent 100%),
     radial-gradient(ellipse 50% 50% at 50% 50%,
     rgba(0,58,94,.94), rgba(0,46,76,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
 }
