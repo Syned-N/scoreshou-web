@@ -1,4 +1,6 @@
 const shapes = {
+  bell: <path d="M6 10a6 6 0 0 1 12 0c0 5 2 5 2 7H4c0-2 2-2 2-7ZM12 2v2m-2 16a2.5 2.5 0 0 0 4 0" />,
+  message: <path d="M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 21l1.5-5.6A9 8 0 1 1 21 11ZM8 10h8m-8 4h5" />,
   home: <path d="M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10" />,
   person: <><circle cx="12" cy="7" r="4" /><path d="M4 21a8 8 0 0 1 16 0Z" /></>,
   players: <><circle cx="12" cy="7" r="3.5" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0ZM6 6a3 3 0 0 0 0 6m12-6a3 3 0 0 1 0 6M5 14q-4 0-4 5h2m16-5q4 0 4 5h-2" /></>,

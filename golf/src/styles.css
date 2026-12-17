@@ -1317,3 +1317,39 @@ body:has(.in-round > :is(.score-v2, .live-games))::before { background: var(--ja
   .standing-player { min-width: 0; display: flex; align-items: center; gap: 8px; }
   .standing-player .av { width: 32px; height: 32px; font-size: 13px; }
 }
+
+/* Match the profile link's inset without moving the centred wordmark. */
+.home-shortcuts {
+  position: absolute;
+  z-index: 1;
+  top: calc(12px + env(safe-area-inset-top));
+  right: max(16px, 50% - 284px);
+  display: flex;
+  gap: 4px;
+}
+.home-shortcuts button {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--porcelain);
+  background: var(--jade);
+  border: 1px solid var(--gold);
+}
+/* The inset around each icon leaves the upper right free for an unread dot. */
+.shortcut-sheet {
+  width: min(100%, 600px);
+  max-width: 100%;
+  margin: auto auto 0;
+  padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
+  border: 1px solid var(--gold);
+  border-radius: 16px 16px 0 0;
+  background: var(--s1);
+  color: var(--ink);
+  text-align: center;
+}
+.shortcut-sheet::backdrop { background: rgb(16 56 43 / .55); }
+.shortcut-sheet h2 { display: block; margin: 0; color: inherit; }
+.shortcut-sheet h2::after { display: none; }
+.shortcut-sheet .primary { width: 100%; }
