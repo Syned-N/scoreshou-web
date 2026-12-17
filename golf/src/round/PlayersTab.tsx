@@ -6,6 +6,7 @@ import { api, errMsg } from "../lib/api";
 import { gamePlayers } from "../engine";
 import GuestFields, { blankGuest, toGuests, guestsInvalid, hcpError, type GuestRow } from "../lib/GuestFields";
 import Avatar from "../lib/Avatar";
+import { EmptyState } from "../lib/brand";
 import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
 import { CURRENCIES, currencyOr, payLabel, payMethodOf } from "../engine/money";
 
@@ -48,6 +49,11 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       {d.isOwner && d.live && <RoundCurrency d={d} />}
 
       <h2>Players</h2>
+      {d.players.length <= 1 && (
+        <EmptyState title="No players yet" mood="curious">
+          {d.isOwner && d.live ? "Share the invite link above, or add guests below and pick how each one is paid." : "Waiting for the organiser to add the group."}
+        </EmptyState>
+      )}
       <div className="card">
         {d.players.map((p) => <PlayerRow key={p.id} p={p} d={d} armed={armed} arm={arm} />)}
       </div>
@@ -169,7 +175,11 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
       <Avatar name={p.name} />
       <div className="grow min0">
         <b className="ellipsis">{p.name}{p.user_id === d.uid ? <span className="you">you</span> : <span className={`pstat ${p.user_id ? "acct" : "guest"}`}>{p.user_id ? "✓ Account" : "Guest"}</span>}</b>
-        <span className="small muted">hcp {p.handicap} · flight {p.flight} · {payMethodOf(p) ? `paid by ${payMethodOf(p) === "paynow" ? "PayNow" : payLabel(payMethodOf(p)).toLowerCase()}` : "payment method not set"}</span>
+        <span className="small muted">hcp {p.handicap} · flight {p.flight}</span>
+        <span className="pmeta">
+          <span className={`pill ${payMethodOf(p) ? "" : "bad"}`}>{payMethodOf(p) ? payLabel(payMethodOf(p)) : "Payment not set"}</span>
+          {p.home_currency && <span className="pill">Home {p.home_currency}</span>}
+        </span>
       </div>
       {canEdit && <button className="ghost small" onClick={() => setEdit(true)}>Edit</button>}
     </div>

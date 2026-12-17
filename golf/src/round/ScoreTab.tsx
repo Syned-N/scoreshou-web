@@ -4,6 +4,7 @@ import { gross, gameShots, playOrder, skinsResult, vegasFour, vegasPairs, type V
 import { api, errMsg } from "../lib/api";
 import Avatar from "../lib/Avatar";
 import { Keeper } from "../lib/brand";
+import { useSearchParams } from "react-router-dom";
 import GameTag, { gameKind, type GameKind } from "../lib/GameTag";
 
 const store = {
@@ -27,6 +28,8 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     return open != null ? open + 1 : startHole;
   });
   const [sel, setSel] = useState<string | null>(null);   // player whose score picker is open
+  const [, setSp] = useSearchParams();
+  const toFinished = () => { setSp({ tab: "done" }, { replace: true }); window.scrollTo(0, 0); };
   const [mode, setMode] = useState<"auto" | "low" | "high">("auto"); // which scores the picker shows
   const advance = useRef<number | undefined>(undefined);
   // A correction to a hole everyone had finished: highlighted, with a short "Hole N updated" line. No auto-advance.
@@ -87,6 +90,12 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     if (!wasDone && hole !== lastHole && !needsPairs) {
       window.clearTimeout(advance.current);
       advance.current = window.setTimeout(() => setHole(after(hole)), 900);
+    }
+    // The last score of the round: on to Round finished.
+    const restDone = order.filter((h) => h !== i).every((h) => holeDone(h));
+    if (!wasDone && restDone && !needsPairs) {
+      window.clearTimeout(advance.current);
+      advance.current = window.setTimeout(toFinished, 900);
     }
   }
 
@@ -188,6 +197,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       {d.games.map((g) => g.type === "vegas" && g.config.mode === "free" && vegasFour(g.config).some((id) => group.some((p) => p.id === id))
         ? <VegasPick key={g.id} id={g.id} cfg={g.config} d={d} hole={hole} /> : null)}
 
+      {doneCount === 18 && <button className="primary big" onClick={toFinished}>See the final scores</button>}
       <p className="hint">{!live ? "This round is finished. The organiser can reopen it from Settle." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} fix={fix} />

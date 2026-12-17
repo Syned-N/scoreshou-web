@@ -29,6 +29,9 @@ export function useRound(id: string, onError: (m: string) => void) {
   const timers = useRef(new Map<string, number>());
   const rev = useRef<number | null>(null);
   const busy = useRef(false);
+  // Scores typed on this phone that the server hasn't confirmed yet: shown as "Saving…".
+  const [saving, setSaving] = useState(0);
+  const synced = () => setSaving(pending.current.size);
 
   const load = useCallback(async (force = true) => {
     if (busy.current && !force) return;
@@ -78,6 +81,7 @@ export function useRound(id: string, onError: (m: string) => void) {
   const setScore = useCallback((pid: string, hole: number, value: number | null) => {
     const key = `${pid}:${hole}`;
     pending.current.set(key, value);
+    synced();
     setS((x) => {
       const arr = (x.scores[pid] || Array(18).fill(null)).slice();
       arr[hole - 1] = value;
@@ -89,10 +93,12 @@ export function useRound(id: string, onError: (m: string) => void) {
       try {
         await api("PUT", `/rounds/${id}/scores`, { player_id: pid, hole, strokes: v });
         if (pending.current.get(key) === v) pending.current.delete(key);
+        synced();
       } catch (e) {
         if (e instanceof ApiError && e.offline) { timers.current.set(key, window.setTimeout(save, 4000)); return; }
         onError(errMsg(e));
         pending.current.delete(key);
+        synced();
         load();
       }
     }, 400));
@@ -102,5 +108,5 @@ export function useRound(id: string, onError: (m: string) => void) {
   const lite: PlayerLite[] = useMemo(() => s.players.map((p) => ({ id: p.id, name: p.name, handicap: p.handicap })), [s.players]);
   const reload = useCallback(() => load(true), [load]);
 
-  return { ...s, course, lite, reload, setScore };
+  return { ...s, course, lite, reload, setScore, saving };
 }

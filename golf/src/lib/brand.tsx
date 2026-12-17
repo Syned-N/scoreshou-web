@@ -1,13 +1,14 @@
 import { useState } from "react";
 
 /**
- * The Keeper (the young Pixiu) in one of four expressions. These are image slots: drop the finished art in
+ * The Keeper (the young Pixiu) in one of five poses. These are image slots: drop the finished art in
  * public/keeper/<mood>.png and it appears. Until then the Keeper app icon stands in, inside a soft frame.
  * The Keeper is never a player's picture, and never sits next to coins or money amounts.
  */
-export type Mood = "cheeky" | "focused" | "curious" | "content";
+export type Mood = "cheeky" | "focused" | "curious" | "content" | "celebrating";
 export const KEEPER_ART: Record<Mood, string> = {
   cheeky: "/keeper/cheeky.png", focused: "/keeper/focused.png", curious: "/keeper/curious.png", content: "/keeper/content.png",
+  celebrating: "/keeper/celebrating.png", // sitting side-on, paw on the ball, open smile: the end of a round
 };
 
 export function Keeper({ mood, size = 96, className = "" }: { mood: Mood; size?: number; className?: string }) {
@@ -57,4 +58,18 @@ export function sceneFor(key: string): SceneName {
 }
 export function Scene({ name }: { name: SceneName }) {
   return <div className={`scene scene-${name}`} style={{ ["--art" as string]: `url("/scenes/${name}.jpg")` }} aria-hidden="true" />;
+}
+
+/** An empty or waiting state: small Keeper, one line of what's happening, and what to do next. */
+export function EmptyState({ mood = "curious", title, children, action }: { mood?: Mood; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="card empty-state" role="status">
+      <Keeper mood={mood} size={64} />
+      <div className="min0 stack-s">
+        <b>{title}</b>
+        {children && <span className="small muted">{children}</span>}
+        {action}
+      </div>
+    </div>
+  );
 }

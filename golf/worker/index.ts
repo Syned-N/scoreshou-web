@@ -190,7 +190,8 @@ async function playerIn(env: Env, pid: string) {
 async function roundState(env: Env, rid: string) {
   const [r, p, s, g, pay] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM rounds WHERE id = ?").bind(rid),
-    env.DB.prepare("SELECT * FROM round_players WHERE round_id = ? ORDER BY flight, created_at, rowid").bind(rid),
+    // A linked player's home currency comes from their account (guests have none).
+    env.DB.prepare("SELECT rp.*, u.home_currency FROM round_players rp LEFT JOIN users u ON u.id = rp.user_id WHERE rp.round_id = ? ORDER BY rp.flight, rp.created_at, rp.rowid").bind(rid),
     env.DB.prepare("SELECT player_id, hole, strokes FROM scores WHERE round_id = ?").bind(rid),
     env.DB.prepare("SELECT * FROM games WHERE round_id = ? ORDER BY created_at, rowid").bind(rid),
     env.DB.prepare("SELECT * FROM payments WHERE round_id = ? ORDER BY created_at, rowid").bind(rid),

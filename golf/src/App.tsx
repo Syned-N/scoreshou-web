@@ -6,6 +6,7 @@ import Home from "./pages/Home";
 import Profile from "./pages/Profile";
 import NewRound from "./pages/NewRound";
 import Join from "./pages/Join";
+import PastRounds from "./pages/PastRounds";
 import RoundPage from "./round/RoundPage";
 import { Pin } from "./lib/brand";
 import Setup, { setupPending } from "./pages/Setup";
@@ -40,6 +41,7 @@ function Gate() {
       <Route path="/" element={<Home />} />
       <Route path="/profile" element={<Profile />} />
       <Route path="/new" element={<NewRound />} />
+      <Route path="/rounds" element={<PastRounds />} />
       <Route path="/join/:code" element={<Join />} />
       <Route path="/r/:id" element={<RoundPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -726,3 +726,36 @@ h2.sect { margin-top: 0; }
 .hero .stat .v { white-space: nowrap; font-size: clamp(24px, 7.4vw, 34px); }
 /* Every page with the bottom bar keeps room for it, so the bar never covers a button. */
 body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- empty, loading and saving states */
+.empty-state { display: flex; align-items: center; gap: 14px; }
+.empty-state .btn { align-self: flex-start; }
+.pill.saving { background: var(--t-pot); color: var(--pot); }
+.pill.saving::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pill.saving::before { animation: none; } }
+
+/* ---------- Round finished */
+.finishhead { display: flex; align-items: center; gap: 16px; }
+.finishhead .kicker { font-size: var(--fs-tiny); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--gold-ink); }
+.finishhead .ftitle { margin: 0; font: 700 24px/1.15 var(--ui); letter-spacing: -.01em; text-transform: none; color: var(--jade); display: block; }
+:root[data-theme="night"] .finishhead .ftitle { color: var(--ink); }
+.finaltbl { width: 100%; border-collapse: collapse; }
+.finaltbl th, .finaltbl td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); font-weight: 600; }
+.finaltbl thead th { font-size: var(--fs-tiny); color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+.finaltbl th:first-child { text-align: left; }
+.finaltbl tbody th { font-weight: 600; }
+.finaltbl tr:last-child > * { border-bottom: 0; }
+.finaltbl tr.lead th, .finaltbl tr.lead td { background: var(--sel); }
+.finaltbl .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.finaltbl .av { width: 34px; height: 34px; font-size: 13px; }
+
+/* ---------- Players, Profile, Past rounds */
+.pmeta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.profhead { display: flex; align-items: center; gap: 12px; padding: 4px; }
+.pastrow { gap: 12px; }
+.pastlink { color: inherit; text-decoration: none; display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
+.pastright { align-items: flex-end; flex: none; }
+.pastright .pastnet { font-size: 20px; white-space: nowrap; }
+.pastright a { color: var(--fairway); min-height: 32px; display: inline-flex; align-items: center; }
+:root[data-theme="night"] .pastright a { color: var(--pos); }

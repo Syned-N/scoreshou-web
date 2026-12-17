@@ -7,6 +7,7 @@ import { BLANK, PRESETS, countryOf, siValid } from "../lib/courses";
 import { CURRENCIES, currencyForCountry, currencyForLocale, currencyOr, fmtLength, toUnit, type LengthUnit } from "../engine/money";
 import { Keeper } from "../lib/brand";
 import BottomNav from "../lib/BottomNav";
+import { getUnit, saveUnit } from "../lib/units";
 import { TopBar } from "../App";
 import { estimateSi, type ScannedCourse, type TeeInfo } from "../engine/scorecard";
 import { shrinkPhoto } from "../lib/photo";
@@ -56,8 +57,8 @@ export default function NewRound() {
   const home = profile?.home_currency || currencyForLocale(navigator.language);
   const [currency, setCurrency] = useState(home);
   const [curTouched, setCurTouched] = useState(false);
-  const [unit, setUnitRaw] = useState<LengthUnit>(() => { try { const u = localStorage.getItem("gs_unit"); if (u === "m" || u === "yd") return u; } catch { /* */ } return /-(US|GB|LR|MM)\b/.test(navigator.language) ? "yd" : "m"; });
-  const setUnit = (u: LengthUnit) => { setUnitRaw(u); try { localStorage.setItem("gs_unit", u); } catch { /* */ } };
+  const [unit, setUnitRaw] = useState<LengthUnit>(getUnit);
+  const setUnit = (u: LengthUnit) => { setUnitRaw(u); saveUnit(u); };
 
   // Play again: bring the last round's course, tees, starting hole and players across for checking.
   // Scores, payments, settlement and the old round's ids are never copied; the date stays today.

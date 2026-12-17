@@ -16,6 +16,7 @@ export interface Round {
 export interface RoundPlayer {
   id: string; round_id: string; user_id: string | null; name: string;
   handicap: number; flight: number; paynow: string | null; pay_method?: PayMethod | null; pay_detail?: string | null;
+  home_currency?: string | null; // from the linked account; guests have none
 }
 
 export type GameDb = GameRow & { round_id: string; created_by: string; created_at: string };

@@ -6,6 +6,10 @@ import { api, errMsg, getToken } from "../lib/api";
 import { CURRENCIES, currencyForLocale, signedMoney } from "../engine/money";
 import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
 import BottomNav from "../lib/BottomNav";
+import { getUnit, saveUnit } from "../lib/units";
+import { Keeper } from "../lib/brand";
+import Avatar from "../lib/Avatar";
+import type { LengthUnit } from "../engine/money";
 import { TopBar } from "../App";
 import { SocialButtons, authConfig, type AuthConfig, type Provider } from "../lib/social";
 
@@ -64,6 +68,11 @@ export default function Profile() {
       <TopBar title="Profile" back="/" />
       <BottomNav active={null} />
       <div className="page narrow">
+        <div className="profhead">
+          <Avatar name={profile?.display_name || "?"} size="lg" />
+          <div className="grow min0"><b className="ellipsis big">{profile?.display_name}</b><span className="small muted">Profile and settings</span></div>
+          <Keeper mood="content" size={56} />
+        </div>
         {stats && stats.rounds > 0 && (
           <div className="card">
             <h2>Your record</h2>
@@ -94,6 +103,7 @@ export default function Profile() {
           <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
         </form>
 
+        <UnitCard />
         <SignInCard />
         <ThemeCard />
 
@@ -160,6 +170,22 @@ function ThemeCard() {
         ))}
       </div>
       <p className="small muted">{t === "auto" ? "Follows your phone's light or dark setting." : t === "light" ? "Always light. Easiest to read in sunshine." : "Always dark. Easier on the eyes at night."} Saved on this phone only.</p>
+    </div>
+  );
+}
+
+/** Course lengths in metres or yards. Saved on this phone. */
+function UnitCard() {
+  const [u, setU] = useState<LengthUnit>(getUnit);
+  const pick = (v: LengthUnit) => { saveUnit(v); setU(v); };
+  return (
+    <div className="card stack">
+      <b>Course lengths</b>
+      <div className="seg" role="group" aria-label="Course lengths in">
+        <button aria-pressed={u === "m"} onClick={() => pick("m")}>Metres</button>
+        <button aria-pressed={u === "yd"} onClick={() => pick("yd")}>Yards</button>
+      </div>
+      <p className="small muted">Used on New round. Saved on this phone only.</p>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { playOrder, type Scores } from "../engine";
 import { settleView } from "../engine/settle";
 import { currencyOr, signedMoney } from "../engine/money";
-import { Keeper, Scene, Wordmark } from "../lib/brand";
+import { EmptyState, Keeper, Scene, Wordmark } from "../lib/brand";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
 import { TopBar } from "../App";
 import Avatar from "../lib/Avatar";
@@ -97,11 +97,11 @@ export default function Home() {
         {past && past.length > 0 && <PlayAgain r={past[0]} uid={profile!.id} live={liveRound} />}
 
         <h2>{liveRound ? "Other rounds" : "Your rounds"}</h2>
-        {past == null ? <p className="muted">Loading…</p> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
-          <div className="card muted">No rounds yet. Start one, or open the invite link a friend sent you.</div>
+        {past == null ? <EmptyState mood="focused" title="Loading your rounds…" /> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
+          <EmptyState title="No rounds yet">Start one with New round, or open the invite link a friend sent you.</EmptyState>
         ) : (
           <div className="list">
-            {past.map((r) => (
+            {past.slice(0, 5).map((r) => (
               <Link key={r.id} to={`/r/${r.id}`} className="list-item">
                 <div className="grow min0">
                   <b className="ellipsis">{r.name}</b>
@@ -114,6 +114,7 @@ export default function Home() {
             ))}
           </div>
         )}
+        {past && past.some((r) => r.status === "finished") && <Link to="/rounds" className="btn ghost">All past rounds</Link>}
       </div>
       <BottomNav active="home" />
     </>
