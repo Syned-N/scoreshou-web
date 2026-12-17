@@ -48,7 +48,7 @@ export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" 
  * Scenic backgrounds, also image slots, with a day set (Light) and a night set (Night).
  * "home" sits behind sign-in, profile setup and Home; "past" behind Past rounds;
  * "round" rotates by round id. Files go in public/scenes/<file>.jpg. Until they exist
- * a painted-style gradient shows instead (see .scene in styles.css). A faint Imperial
+ * a flat colour shows instead (see .scene in styles.css). A faint Imperial
  * Jade tint is laid over every photo so it sits with the palette.
  */
 export type SceneName = "home" | "past" | "round";

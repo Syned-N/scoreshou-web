@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { currencyOr, fmtMoney } from "../engine/money";
-import { Keeper } from "../lib/brand";
 import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
@@ -29,7 +28,6 @@ export default function GamesTab({ d }: { d: RoundData }) {
         </div>
         <span className="row gap-s">
           {d.live && <button className={adding ? "ghost" : "primary"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a game"}</button>}
-          <Keeper mood="focused" size={44} />
         </span>
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}

@@ -7,7 +7,6 @@ import { CURRENCIES, currencyForLocale, signedMoney } from "../engine/money";
 import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
 import BottomNav from "../lib/BottomNav";
 import { getUnit, saveUnit } from "../lib/units";
-import { Keeper } from "../lib/brand";
 import Avatar from "../lib/Avatar";
 import type { LengthUnit } from "../engine/money";
 import { TopBar } from "../App";
@@ -71,7 +70,6 @@ export default function Profile() {
         <div className="profhead">
           <Avatar name={profile?.display_name || "?"} size="lg" />
           <div className="grow min0"><b className="ellipsis big">{profile?.display_name}</b><span className="small muted">Profile and settings</span></div>
-          <Keeper mood="content" size={56} />
         </div>
         {stats && stats.rounds > 0 && (
           <div className="card">
