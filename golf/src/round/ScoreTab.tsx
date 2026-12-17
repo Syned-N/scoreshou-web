@@ -3,6 +3,7 @@ import type { RoundData } from "./RoundPage";
 import { gross, gameShots, playOrder, skinsResult, vegasFour, vegasPairs, type VegasConfig } from "../engine";
 import { api, errMsg } from "../lib/api";
 import Avatar from "../lib/Avatar";
+import { Keeper } from "../lib/brand";
 import GameTag, { gameKind, type GameKind } from "../lib/GameTag";
 
 const store = {
@@ -129,6 +130,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       <div className="progress">
         <div className="bar" aria-hidden="true">{order.map((h) => <i key={h} className={`${holeDone(h) ? "done" : ""} ${h === i ? "cur" : ""}`} />)}</div>
         <span>{doneCount} of 18 done</span>
+        <Keeper mood="focused" size={40} />
       </div>
 
       <section className="hero holehero" aria-label={`Hole ${hole}, par ${par}, stroke index ${si}`}>

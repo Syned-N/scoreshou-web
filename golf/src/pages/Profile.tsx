@@ -3,18 +3,21 @@ import { getTheme, setTheme, type ThemeChoice } from "../lib/theme";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { api, errMsg, getToken } from "../lib/api";
-import { parsePayNow } from "../engine/paynow";
+import { CURRENCIES, currencyForLocale, signedMoney } from "../engine/money";
+import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
+import BottomNav from "../lib/BottomNav";
 import { TopBar } from "../App";
 import { SocialButtons, authConfig, type AuthConfig, type Provider } from "../lib/social";
 
-interface Stats { rounds: number; net: number; won: number; lost: number; best: number; worst: number; prizes: { prize: string; won: number; bought: number }[] }
-const cash = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString();
+interface Money { currency: string; rounds: number; net: number; best: number; worst: number }
+interface Stats { rounds: number; won: number; lost: number; money: Money[]; prizes: { prize: string; won: number; bought: number }[] }
 
 export default function Profile() {
   const { profile, refreshProfile, toast, signOut } = useSession();
   const [name, setName] = useState("");
   const [hcp, setHcp] = useState("");
-  const [paynow, setPaynow] = useState("");
+  const [pay, setPay] = useState<PayValue>({ method: null, detail: "" });
+  const [cur, setCur] = useState("SGD");
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
   const nav = useNavigate();
@@ -25,10 +28,11 @@ export default function Profile() {
     if (!profile) return;
     setName(profile.display_name || "");
     setHcp(profile.handicap == null ? "" : String(profile.handicap));
-    setPaynow(profile.paynow || "");
+    setPay(payFromProfile(profile));
+    setCur(profile.home_currency || currencyForLocale(navigator.language));
   }, [profile]);
 
-  const pnOk = !paynow.trim() || parsePayNow(paynow) != null;
+  const pnOk = !payError(pay);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -38,7 +42,7 @@ export default function Profile() {
       await api("PATCH", "/me", {
         display_name: name.trim().slice(0, 40),
         handicap: hcp.trim() === "" ? null : Number(hcp),
-        paynow: paynow.trim() || null,
+        ...payBody(pay), home_currency: cur,
       });
       await refreshProfile();
       toast("Saved");
@@ -58,18 +62,22 @@ export default function Profile() {
   return (
     <>
       <TopBar title="Profile" back="/" />
+      <BottomNav active={null} />
       <div className="page narrow">
         {stats && stats.rounds > 0 && (
           <div className="card">
             <h2>Your record</h2>
             <div className="linerow"><span>Finished rounds</span><span className="v">{stats.rounds}</span></div>
-            <div className="linerow"><span>Overall</span><span className={`v ${stats.net > 0 ? "pos" : stats.net < 0 ? "neg" : ""}`}>{cash(stats.net) || "$0"}</span></div>
+            {stats.money.map((m) => (
+              <div className="linerow" key={m.currency}><span>Overall in {m.currency}{stats.money.length > 1 ? ` · ${m.rounds} round${m.rounds === 1 ? "" : "s"}` : ""}</span>
+                <span className={`v num ${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}`}>{signedMoney(m.net, m.currency)}</span></div>
+            ))}
             <div className="linerow"><span>Days up / down</span><span className="v">{stats.won} / {stats.lost}</span></div>
-            {stats.best > 0 && <div className="linerow"><span>Best day</span><span className="v pos">{cash(stats.best)}</span></div>}
+            {stats.money.filter((m) => m.best > 0).map((m) => <div className="linerow" key={"b" + m.currency}><span>Best day{stats.money.length > 1 ? ` in ${m.currency}` : ""}</span><span className="v num pos">{signedMoney(m.best, m.currency)}</span></div>)}
             {stats.prizes.map((p) => (
               <div className="linerow" key={p.prize}><span><span className="pill prize">{p.prize}</span></span><span className="small b">won {p.won} · bought {p.bought}</span></div>
             ))}
-            <p className="small muted top-s">Counts rounds the organiser has finished. Lunch and other non-money games are kept separate from the money.</p>
+            <p className="small muted top-s">Counts rounds the organiser has finished. Each currency is totalled on its own. Lunch and other non-money games are kept separate from the money.</p>
           </div>
         )}
         <form className="card stack" onSubmit={save}>
@@ -77,10 +85,12 @@ export default function Profile() {
           <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
           <label className="lbl" htmlFor="phcp">Handicap index</label>
           <input id="phcp" type="number" step="0.1" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
-          <label className="lbl" htmlFor="ppn">PayNow mobile or UEN</label>
-          <input id="ppn" inputMode="tel" value={paynow} onChange={(e) => setPaynow(e.target.value)} placeholder="9123 4567" />
-          {!pnOk && <p className="err">Enter an 8-digit Singapore mobile (starting 8 or 9) or a UEN.</p>}
-          <p className="small muted">Only players in your rounds see it, so they can pay you. It's added to rounds you're in.</p>
+          <PayFields value={pay} onChange={setPay} idp="ppay" currency={cur} />
+          <p className="small muted">Only players in your rounds see it, so they can pay you. It's added to live rounds where you haven't set one.</p>
+          <label className="lbl" htmlFor="pcur">Home currency</label>
+          <select id="pcur" value={cur} onChange={(e) => setCur(e.target.value)}>
+            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+          </select>
           <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
         </form>
 

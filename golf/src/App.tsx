@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { SessionProvider, useSession } from "./lib/session";
 import Login from "./pages/Login";
@@ -7,7 +7,8 @@ import Profile from "./pages/Profile";
 import NewRound from "./pages/NewRound";
 import Join from "./pages/Join";
 import RoundPage from "./round/RoundPage";
-import Shou from "./lib/Shou";
+import { Pin } from "./lib/brand";
+import Setup, { setupPending } from "./pages/Setup";
 
 export const APP_NAME = "GolfShou";
 const NEXT_KEY = "gs_next";
@@ -25,11 +26,15 @@ function Gate() {
     if (next && next !== loc.pathname) nav(next, { replace: true });
   }, [profile]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [setup, setSetup] = useState(setupPending);
+  useEffect(() => { if (profile) setSetup(setupPending()); }, [profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (loading) return <div className="center muted">Loading…</div>;
   if (!profile) {
     if (loc.pathname !== "/") { try { localStorage.setItem(NEXT_KEY, loc.pathname); } catch { /* ignore */ } }
     return <Login />;
   }
+  if (setup) return <Setup onDone={() => setSetup(false)} />;
   return (
     <Routes>
       <Route path="/" element={<Home />} />
@@ -46,7 +51,7 @@ export function TopBar({ title, back, right, children }: { title: string; back?:
   return (
     <header className="topbar">
       <div className="topbar-in">
-        {back ? <Link to={back} className="back" aria-label="Back">‹</Link> : <span className="brand-sm" aria-hidden="true"><Shou size={30} /></span>}
+        {back ? <Link to={back} className="back" aria-label="Back">‹</Link> : <span className="brand-sm" aria-hidden="true"><Pin size={22} /></span>}
         <h1 className="title">{title}</h1>
         <div className="right">{right}</div>
       </div>

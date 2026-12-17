@@ -1,12 +1,11 @@
 /* GolfShou V2 foundation · daylight first: Porcelain ground, white cards, Fairway green for go, Imperial Jade for the brand.
-   Night theme: Auto follows the phone, or the player picks Light / Night in Profile (src/lib/theme.ts sets data-theme). Barlow for UI, Barlow Condensed for every number.
+   Night theme: Auto follows the phone, or the player picks Light / Night in Profile (src/lib/theme.ts sets data-theme). Fonts: Inter, with tabular numbers (see the Modern Heritage block at the end).
    Layout: app bar on top, one column of cards, round tabs fixed to the bottom for the thumb. */
 :root {
   color-scheme: light;
   /* GolfShou V2 brand: Imperial Jade (identity), Fairway (action), Ember (events, artwork), Porcelain / Obsidian canvases, Antique Gold (artwork). */
   --jade: #10382B; --fairway: #0E6B45; --ember: #E8551C; --gold: #B89A5E;
   /* Semantic tokens. Light. Pairs checked for WCAG AA in the V2 contrast audit. */
-  /* SHOU lineup look: warm parchment canvas, ivory cards, gold hairlines (taken from the SHOU lineup sheet). */
   --bg: #F4ECE1; --s1: #FFFCF6; --s2: #F0E7DA; --s3: #E7DCCB; --line: #E2D5BF; --edge: #857A66;
   --ink: #17251D; --dim: #526158;
   --felt: #0E6B45; --felt2: #0A5236; --rail: #0A5236;
@@ -23,10 +22,7 @@
   --hero: #10382B; --hero2: #0A281F; --hero-ink: #FFFFFF; --hero-dim: #CFE3D7; --hero-num: #FFFFFF; --hero-edge: transparent; --hero-glow: none; --hero-btn: #FFFFFF; --hero-btn-ink: #10382B;
   /* Primary buttons and active tabs: Imperial Jade in daylight. Gold: lines and decoration (--gold), text (--gold-ink, AA on parchment). */
   --primary: #10382B; --on-primary: #FFFFFF; --gold-line: #CDB689; --gold-ink: #7A5F28; --hero-gold: #D4B97E;
-  --ui: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Headings and labels: Cinzel, the carved Roman capitals on the SHOU lineup plaques. Numbers stay Barlow Condensed. */
-  --head: Cinzel, "Trajan Pro", Georgia, serif;
-  --num: "Barlow Condensed", "Arial Narrow", Barlow, sans-serif;
+  /* Fonts: set in the Modern Heritage block at the end (Inter everywhere, Cormorant Garamond for the wordmark). */
   /* Type scale */
   --fs-hole: 52px; --fs-score: 30px; --fs-total: 46px; --fs-h1: 27px; --fs-card: 19px; --fs-name: 18px; --fs-body: 16px; --fs-small: 14px; --fs-tiny: 13px;
   /* 8px spacing system, 16px gutters, radii */
@@ -575,28 +571,158 @@ details.more > .stack { padding: 6px 0 4px; }
 .revrow .revcheck { display: block; margin-top: 4px; color: var(--pot); font-weight: 600; }
 .revrow.revflag .revlabel { font-weight: 600; }
 
-/* ---------------------------------------------------------------- SHOU branding
-   Matches the SHOU lineup sheet: parchment ground, jade for headers and primary buttons, antique gold for fine lines,
-   Cinzel capitals for headings. Score entry, tables and money keep Barlow Condensed so numbers stay easy to read on a phone.
-   Themed backgrounds (cherry blossom and Mount Fuji, tropical plants) are not in yet: see the note in the PR. */
+
+/* ================================================================ Modern Heritage, Dec 2026
+   Imperial Jade headers and primary buttons, Fairway for go, solid Porcelain cards, Antique Gold for thin lines and the
+   active tab, Ember as an accent only. Inter for everything; Cormorant Garamond for the wordmark alone; tabular numbers.
+   Flat buttons: radius 12 on controls, 16 on cards, touch targets 48px or more.
+   Painted backgrounds and the Keeper are image slots (src/lib/brand.tsx); until the art is in, soft painted gradients show. */
+:root {
+  --jade: #10382B; --fairway: #0E6B45; --porcelain: #F6F5EF; --gold: #B89A5E; --ember: #E8551C;
+  --deep-ink: #172820; --muted-ink: #52645B; --stone: #D9DFD8; --crimson: #A52D32; --deep-gold: #80632F;
+  --bg: #E8EDE6; --s1: #F6F5EF; --s2: #ECEEE6; --s3: #D9DFD8; --line: #D9DFD8; --edge: #74837A;
+  --ink: #172820; --dim: #52645B; --neg: #A52D32; --neg-ink: #8E2430; --pos: #0E6B45; --go: #0E6B45;
+  --primary: #10382B; --on-primary: #FFFFFF; --solid: #10382B; --on-solid: #FFFFFF;
+  --gold-line: #B89A5E; --gold-ink: #80632F; --hero-gold: #D9C79E;
+  --sel: #E3ECE4; --sel-ring: #B89A5E; --focus: #0E6B45;
+  --ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --head: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --num: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mark: "Cormorant Garamond", "Cormorant", Garamond, Georgia, serif;
+  --r-card: 16px; --r-hero: 16px; --r-ctl: 12px; --r-chip: 12px;
+}
+:root[data-theme="night"] {
+  --bg: #0E1A15; --s1: #18251F; --s2: #1F2E27; --s3: #2A3B33; --line: #2A3B33; --edge: #7D8C84;
+  --ink: #F3F2EC; --dim: #B4C1B9; --neg: #FF9C94; --pos: #8FD9B0;
+  --primary: #0E6B45; --solid: #F3F2EC; --on-solid: #10382B;
+  --gold-line: #6E5C38; --gold-ink: #D9C79E; --sel: #21382D; --sel-ring: #B89A5E; --focus: #8FD9B0;
+}
+body { font-family: var(--ui); font-feature-settings: "cv11", "ss01"; background: var(--bg); }
+.num, .amt, .sc, .v, .bignum, .hnum, .picks button, .grid td, input.cell, .linerow .v { font-family: var(--num); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* ---------- scenes: painted backgrounds behind the solid cards */
+.scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--bg);
+  background-image: var(--art), var(--paint); background-size: cover, cover; background-position: center top, center; }
+.scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0 30%, color-mix(in srgb, var(--bg) 55%, transparent) 100%); }
+.scene-course { --paint:
+  radial-gradient(120% 60% at 20% 108%, #9CC49A 0 40%, transparent 41%),
+  radial-gradient(110% 55% at 90% 112%, #B5D3AC 0 45%, transparent 46%),
+  radial-gradient(140% 50% at 50% 120%, #C9DFC0 0 55%, transparent 56%),
+  linear-gradient(180deg, #CFE3EC 0%, #E6EFEA 42%, #E3ECDC 100%); }
+.scene-fairway { --paint: radial-gradient(130% 45% at 30% 115%, #C5DBBE 0 50%, transparent 51%), linear-gradient(180deg, #DCE9EE 0%, #E9EEE6 55%, #DFE8D8 100%); }
+.scene-links { --paint: radial-gradient(120% 40% at 70% 112%, #D8DDB9 0 50%, transparent 51%), linear-gradient(180deg, #E2EAEC 0%, #ECEEE4 60%, #E3E6D3 100%); }
+.scene-lake { --paint: radial-gradient(90% 25% at 50% 92%, #C7DCE3 0 60%, transparent 61%), linear-gradient(180deg, #D7E6EE 0%, #EAEFEA 55%, #DCE7D8 100%); }
+.scene-dusk { --paint: radial-gradient(120% 50% at 50% 115%, #CFDCC3 0 50%, transparent 51%), linear-gradient(180deg, #F0E2D2 0%, #EEEBE2 50%, #E0E8D9 100%); }
+:root[data-theme="night"] .scene { --paint: radial-gradient(130% 50% at 40% 115%, #15322A 0 50%, transparent 51%), linear-gradient(180deg, #0B1814 0%, #0E1A15 60%, #102019 100%) !important; }
+:root[data-theme="night"] .scene { background-image: var(--paint); }
+
+/* ---------- surfaces: solid Porcelain cards, flat buttons */
+.card, .list-item, .tile, .pcard { background: var(--s1); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--line); }
+button, .btn { border-radius: var(--r-ctl); box-shadow: none; min-height: 48px; }
+button.small, .btn.small { min-height: 44px; border-radius: var(--r-ctl); }
 button.primary, .btn.primary { background: var(--primary); color: var(--on-primary); }
-h2 { font: 700 var(--fs-tiny)/1.2 var(--head); letter-spacing: .16em; color: var(--jade); display: flex; align-items: center; gap: 10px; }
-:root[data-theme="night"] h2 { color: var(--gold-ink); }
-h2::after { content: ""; flex: 1; height: 1px; background: var(--gold-line); }
-hr { border-top-color: var(--gold-line); }
-.card, .list-item, .tile { box-shadow: 0 0 0 1px var(--line), 0 1px 2px #5e4b2a14; }
-.topbar .title, h1.pagetitle { font-family: var(--head); font-weight: 700; letter-spacing: .02em; color: var(--jade); }
+button.solid, .btn.solid { background: var(--solid); color: var(--on-solid); }
+button.ghost, .btn.ghost { background: var(--s1); box-shadow: inset 0 0 0 1px var(--edge); }
+.seg button { min-height: 48px; border-radius: var(--r-ctl); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+:root[data-theme="night"] .seg button[aria-pressed="true"] { background: var(--solid); color: var(--on-solid); }
+input, select { border-radius: var(--r-ctl); min-height: 48px; }
+select { appearance: auto; }
+.chip { min-height: 48px; padding-right: 14px; background: var(--s1); box-shadow: 0 0 0 1px var(--line); }
+h2 { font: 600 var(--fs-tiny)/1.2 var(--ui); letter-spacing: .12em; color: var(--muted-ink); text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+:root[data-theme="night"] h2 { color: var(--dim); }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--gold-line); opacity: .7; }
+.card h2::after, .hero h2::after, .settlehead h2::after { display: none; }
+hr { border-top-color: var(--line); }
+.topbar { background: color-mix(in srgb, var(--s1) 88%, transparent); box-shadow: 0 1px 0 var(--gold-line); }
+.topbar .title, h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em; color: var(--jade); }
 :root[data-theme="night"] :is(.topbar .title, h1.pagetitle) { color: var(--ink); }
-.topbar { box-shadow: 0 1px 0 var(--gold-line); }
-.brand-sm, .page > .brand, .login-hero .brand { font-family: var(--head); letter-spacing: .02em; }
-.brand-sm b { color: var(--gold-ink); }
-.tabs button[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
-.tabbar { border-top-color: var(--gold-line); }
-.tabbar button[aria-current="page"]::before { background: var(--gold-line); }
-:root:not([data-theme="night"]) .tabbar button[aria-current="page"]::before { background: #B89A5E; }
-.tray .hd b { font-family: var(--head); letter-spacing: .03em; }
-.hero { box-shadow: inset 0 0 0 1px #B89A5E66, var(--hero-glow); }
-.hero h2 { color: var(--hero-gold); }
-.hero h2::after { background: #B89A5E66; }
-.holehead .hlabel, .holehero .hmeta .l { font-family: var(--head); color: var(--hero-gold); opacity: 1; letter-spacing: .14em; }
-.gtype { font-family: var(--head); letter-spacing: .1em; }
+.brand-sm { color: var(--jade); }
+:root[data-theme="night"] .brand-sm { color: var(--ink); }
+.pill { border-radius: 99px; }
+.hero { border-radius: var(--r-hero); background: var(--jade); box-shadow: inset 0 0 0 1px #B89A5E66; }
+.hero .stat .v .of { font-size: 18px; font-weight: 600; }
+.notice { border-radius: var(--r-card); }
+
+/* ---------- wordmark: small pin above "GolfShou" */
+.wordmark { display: inline-flex; flex-direction: column; align-items: center; color: var(--jade); line-height: 1; }
+:root[data-theme="night"] .wordmark { color: var(--ink); }
+.wordmark .pin { margin-bottom: 2px; }
+.wm-name { font: 600 30px/1 var(--mark); letter-spacing: .01em; }
+.wm-sm .wm-name { font-size: 22px; } .wm-lg .wm-name { font-size: 52px; }
+.wm-tag { margin-top: 10px; font: 500 15px/1.2 var(--ui); letter-spacing: .02em; color: var(--muted-ink); }
+:root[data-theme="night"] .wm-tag { color: var(--dim); }
+
+/* ---------- Keeper slot */
+.keeper { position: relative; flex: none; display: inline-grid; place-items: center; }
+.keeper img { display: block; object-fit: contain; }
+.keeper.ph { border-radius: 28%; background: radial-gradient(circle at 50% 40%, #FFFFFF 0%, var(--s2) 70%); box-shadow: 0 0 0 1px var(--gold-line); }
+.keeper.ph img { border-radius: 22%; }
+:root[data-theme="night"] .keeper.ph { background: radial-gradient(circle at 50% 40%, #2A3B33 0%, var(--s1) 70%); }
+
+/* ---------- sign-in */
+.login-hero { background: none; color: var(--ink); padding: calc(44px + env(safe-area-inset-top, 0px)) 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+.login-hero .hero-keeper { margin-top: 4px; }
+
+/* ---------- profile steps */
+.setup .page { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
+.setuphead { display: flex; align-items: center; justify-content: space-between; }
+.steps3 { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; counter-reset: st; }
+.steps3 li { counter-increment: st; font-size: var(--fs-small); font-weight: 600; color: var(--dim); padding-top: 8px; border-top: 3px solid var(--s3); }
+.steps3 li::before { content: counter(st) " "; }
+.steps3 li.on { color: var(--jade); border-top-color: var(--gold); }
+.steps3 li.done { color: var(--fairway); border-top-color: var(--fairway); }
+:root[data-theme="night"] .steps3 li.on { color: var(--ink); }
+.payfields { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.payfields legend { padding: 0; margin-bottom: 4px; }
+.paypick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.paypick button { background: var(--s1); box-shadow: inset 0 0 0 1px var(--edge); font-weight: 600; }
+.paypick button[aria-checked="true"] { background: var(--sel); box-shadow: inset 0 0 0 2px var(--fairway); color: var(--ink); }
+
+/* ---------- Home */
+.page.has-nav { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+.homehead { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 4px 0; }
+h2.sect { margin-top: 0; }
+.livename { font-size: 24px; }
+
+/* ---------- New round */
+.titlerow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.unitseg { flex-wrap: nowrap; }
+.unitseg button { min-height: 44px; flex: 0 0 auto; }
+.pc-pay select { min-height: 44px; }
+
+/* ---------- round shell */
+.subline { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.subline > span { min-width: 0; }
+.infochip { flex: none; min-height: 36px; padding: 0 12px; border-radius: 99px; background: var(--s2); color: var(--ink); font-size: var(--fs-tiny); font-weight: 600; box-shadow: inset 0 0 0 1px var(--gold-line); position: relative; }
+.infochip::after { content: ""; position: absolute; inset: -6px 0; } /* 48px tap area */
+.page.in-round { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+.tabbar { background: var(--s1); border-top: 1px solid var(--gold-line); }
+.tabbar-in { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar :is(button, a) { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 0; border-radius: var(--r-ctl); background: transparent; color: var(--dim); font-size: var(--fs-tiny); font-weight: 600; text-decoration: none; }
+.tabbar :is(button, a)[aria-current="page"] { background: var(--sel); color: var(--jade); font-weight: 700; }
+:root[data-theme="night"] .tabbar :is(button, a)[aria-current="page"] { color: var(--ink); }
+.tabbar :is(button, a)[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 26%; right: 26%; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
+.tabbar button.off[aria-disabled="true"] { cursor: default; }
+.progress .bar i.done { background: var(--fairway); }
+.progress .bar i.cur { box-shadow: 0 0 0 2px var(--gold); }
+
+/* ---------- Settle-up */
+.settlehead { background: var(--jade); color: #FFFFFF; border-radius: var(--r-hero); padding: 20px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1px #B89A5E66; }
+.settlehead .kicker { font-size: var(--fs-tiny); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--hero-gold); }
+.settlehead .headline { margin: 0; font: 700 28px/1.15 var(--ui); letter-spacing: -.01em; text-transform: none; color: #FFFFFF; font-variant-numeric: tabular-nums; display: block; }
+.settlehead.pay .headline { color: #FFD7D2; }
+.settlehead.receive .headline { color: #BFF0D2; }
+.settlehead .sub { color: #CFE3D7; }
+.settlehead .seg { background: #0A281F; border-radius: 12px; padding: 4px; gap: 4px; flex-wrap: nowrap; }
+.settlehead .seg button { background: transparent; color: #FFFFFF; box-shadow: none; min-height: 44px; }
+.settlehead .seg button[aria-pressed="true"] { background: #F6F5EF; color: var(--jade); }
+.settlehead :is(button):focus-visible { outline-color: #FFFFFF; }
+.paybox { box-shadow: 0 0 0 1px var(--line), inset 4px 0 0 var(--gold); }
+.paybox .amt { font-size: 24px; font-weight: 700; }
+.linerow.total { border-top: 1px solid var(--gold-line); margin-top: 4px; padding-top: 10px; }
+.neg, .v.neg { color: var(--neg); }
+.keeper-foot { display: flex; align-items: center; gap: 14px; padding: 8px 4px 0; }
+.hero .stat .v { white-space: nowrap; font-size: clamp(24px, 7.4vw, 34px); }
+/* Every page with the bottom bar keeps room for it, so the bar never covers a button. */
+body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }

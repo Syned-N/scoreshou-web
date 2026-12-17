@@ -1,16 +1,19 @@
+import { signedMoney } from "../engine/money";
 /** Draws the end-of-round result as a picture for the group chat (1080 wide, square up to 4:5, dark card). */
 export interface CardData {
   round: string; course: string; date: string; players: number;
   rows: { name: string; net: number }[];   // sorted, best first
   notes: string[];                          // e.g. "Wei Jie buys lunch for Samuel."
   final: boolean;
+  currency?: string;                        // ISO code, e.g. "SGD"; amounts are shown with it
 }
 
 const W = 1080, H = 1350, PAD = 84;
-const C = { bg: "#0B1210", card: "#12201A", edge: "#2F7D57", line: "#2C3A33", ink: "#F1F5F2", dim: "#A9B7AF", go: "#3DDC8C", pos: "#5BE3A0", neg: "#FF8A80", mint: "#9FE8C2", prizeBg: "#2A2440", prize: "#CFC4FF" };
-const UI = 'Barlow, system-ui, -apple-system, "Segoe UI", sans-serif', NUM = '"Barlow Condensed", "Arial Narrow", Barlow, sans-serif';
+const C = { bg: "#0B2A20", card: "#10382B", edge: "#B89A5E", line: "#2A4A3D", ink: "#F6F5EF", dim: "#C9D2CB", go: "#8FD9B0", pos: "#8FD9B0", neg: "#FF9C94", mint: "#D9C79E", prizeBg: "#2A2440", prize: "#CFC4FF" };
+const UI = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', NUM = UI;
 
-const money = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (Math.round(Math.abs(v) * 100) / 100).toLocaleString();
+let CUR = "SGD";
+const money = (v: number) => signedMoney(v, CUR);
 
 let keeper: Promise<HTMLImageElement | null> | null = null;
 /** The Keeper app icon, loaded once; null if it can't load (the old drawn mark is used then). */
@@ -57,7 +60,8 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 }
 
 export async function drawResultCard(d: CardData): Promise<Blob> {
-  try { await Promise.all([document.fonts.load(`700 40px Barlow`), document.fonts.load(`700 40px "Barlow Condensed"`)]); } catch { /* fall back to system fonts */ }
+  CUR = d.currency || "SGD";
+  try { await Promise.all([document.fonts.load(`700 40px Inter`), document.fonts.load(`600 40px Inter`)]); } catch { /* fall back to system fonts */ }
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d")!;
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
@@ -82,7 +86,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   ctx.fillText(top && top.net > 0 ? (d.final ? "TOP OF THE TABLE" : "LEADING SO FAR") : "ALL SQUARE", PAD + 40, y + 66);
   if (top) {
     ctx.fillStyle = C.go; ctx.font = `700 132px ${NUM}`; ctx.textAlign = "right";
-    const amt = top.net !== 0 ? money(top.net) : "$0";
+    const amt = money(top.net);
     ctx.fillText(amt, W - PAD - 40, y + 186);
     const aw = ctx.measureText(amt).width; ctx.textAlign = "left";
     ctx.fillStyle = C.ink; ctx.font = `700 76px ${UI}`; ctx.fillText(fit(ctx, top.name, inner - 120 - aw), PAD + 40, y + 176);
@@ -96,7 +100,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
     ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PAD, ry); ctx.lineTo(W - PAD, ry); ctx.stroke();
     ctx.fillStyle = C.dim; ctx.font = `700 34px ${UI}`; ctx.fillText(String(i + 2), PAD, ry + 56);
     ctx.fillStyle = r.net > 0 ? C.pos : r.net < 0 ? C.neg : C.dim; ctx.font = `700 60px ${NUM}`; ctx.textAlign = "right";
-    const a = r.net !== 0 ? money(r.net) : "$0"; ctx.fillText(a, W - PAD, ry + 62); const aw = ctx.measureText(a).width; ctx.textAlign = "left";
+    const a = money(r.net); ctx.fillText(a, W - PAD, ry + 62); const aw = ctx.measureText(a).width; ctx.textAlign = "left";
     ctx.fillStyle = C.ink; ctx.font = `600 44px ${UI}`; ctx.fillText(fit(ctx, r.name, inner - 90 - aw), PAD + 56, ry + 58);
   });
   y += Math.min(rest.length, maxRows) * 84;
