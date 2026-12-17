@@ -1,3 +1,4 @@
+import SetupHeader from "../lib/SetupHeader";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { currencyOr, fmtMoney } from "../engine/money";
 import GameTag, { tagLabel } from "../lib/GameTag";
@@ -16,11 +17,13 @@ const cur = (d: RoundData) => currencyOr(d.round?.currency);
 
 export default function GamesTab({ d }: { d: RoundData }) {
   const [adding, setAdding] = useState(() => d.live && new URLSearchParams(location.search).get("add") === "1");
+  const setup = adding && !d.games.length && new URLSearchParams(location.search).get("add") === "1";
   const [mine, setMine] = useState(false);
   const games = d.games.filter((g) => !mine || !d.meId || gamePlayers(g).includes(d.meId));
 
   return (
-    <div className="stack">
+    <div className={setup ? "stack heritage-form" : "stack"}>
+      {setup && <SetupHeader flow="round" step={3} title="Choose games" />}
       <div className="row between">
         <div className="seg" role="group" aria-label="Filter">
           <button aria-pressed={!mine} onClick={() => setMine(false)}>All ({d.games.length})</button>

@@ -6,9 +6,8 @@ import { api, errMsg, getToken } from "../lib/api";
 import { CURRENCIES, currencyForLocale, signedMoney } from "../engine/money";
 import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
 import BottomNav from "../lib/BottomNav";
-import { getUnit, saveUnit } from "../lib/units";
-import Avatar from "../lib/Avatar";
-import type { LengthUnit } from "../engine/money";
+import DistanceUnit from "../lib/DistanceUnit";
+import SetupHeader from "../lib/SetupHeader";
 import { TopBar } from "../App";
 import { SocialButtons, authConfig, type AuthConfig, type Provider } from "../lib/social";
 
@@ -66,11 +65,23 @@ export default function Profile() {
     <>
       <TopBar title="Profile" back="/" />
       <BottomNav active={null} />
-      <div className="page narrow">
-        <div className="profhead">
-          <Avatar name={profile?.display_name || "?"} size="lg" />
-          <div className="grow min0"><b className="ellipsis big">{profile?.display_name}</b><span className="small muted">Profile and settings</span></div>
-        </div>
+      <div className="page narrow heritage-form">
+        <SetupHeader flow="profile" title={name || "Your profile"} name={name} />
+        <form className="card stack" onSubmit={save}>
+          <label className="lbl" htmlFor="pname">Display name</label>
+          <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
+          <label className="lbl" htmlFor="phcp">Handicap index</label>
+          <input id="phcp" type="number" step="0.1" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
+          <PayFields value={pay} onChange={setPay} idp="ppay" currency={cur} />
+          <p className="small muted">Only players in your rounds see it, so they can pay you. It's added to live rounds where you haven't set one.</p>
+          <label className="lbl" htmlFor="pcur">Home currency</label>
+          <select id="pcur" value={cur} onChange={(e) => setCur(e.target.value)}>
+            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+          </select>
+          <DistanceUnit />
+          <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
+        </form>
+
         {stats && stats.rounds > 0 && (
           <div className="card">
             <h2>Your record</h2>
@@ -87,21 +98,6 @@ export default function Profile() {
             <p className="small muted top-s">Counts rounds the organiser has finished. Each currency is totalled on its own. Lunch and other non-money games are kept separate from the money.</p>
           </div>
         )}
-        <form className="card stack" onSubmit={save}>
-          <label className="lbl" htmlFor="pname">Name your group knows you by</label>
-          <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
-          <label className="lbl" htmlFor="phcp">Handicap index</label>
-          <input id="phcp" type="number" step="0.1" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
-          <PayFields value={pay} onChange={setPay} idp="ppay" currency={cur} />
-          <p className="small muted">Only players in your rounds see it, so they can pay you. It's added to live rounds where you haven't set one.</p>
-          <label className="lbl" htmlFor="pcur">Home currency</label>
-          <select id="pcur" value={cur} onChange={(e) => setCur(e.target.value)}>
-            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-          </select>
-          <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
-        </form>
-
-        <UnitCard />
         <SignInCard />
         <ThemeCard />
 
@@ -173,17 +169,3 @@ function ThemeCard() {
 }
 
 /** Course lengths in metres or yards. Saved on this phone. */
-function UnitCard() {
-  const [u, setU] = useState<LengthUnit>(getUnit);
-  const pick = (v: LengthUnit) => { saveUnit(v); setU(v); };
-  return (
-    <div className="card stack">
-      <b>Course lengths</b>
-      <div className="seg" role="group" aria-label="Course lengths in">
-        <button aria-pressed={u === "m"} onClick={() => pick("m")}>Metres</button>
-        <button aria-pressed={u === "yd"} onClick={() => pick("yd")}>Yards</button>
-      </div>
-      <p className="small muted">Used on New round. Saved on this phone only.</p>
-    </div>
-  );
-}
