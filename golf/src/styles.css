@@ -813,7 +813,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .login .scene::before, .home-landscape .scene::before { display: none; }
 /* Feather the sky behind the whole lockup, independently of the glyphs. */
 :is(.wm-lg, .wm-md) {
-  --sun-gold: #ffe894;
+  --sun-gold: #ffec9f;
   position: relative;
 }
 :is(.wm-lg, .wm-md)::before {
@@ -822,10 +822,10 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   pointer-events: none;
   z-index: -1;
   inset: -100% -80% -50%;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%,
-    rgba(16,56,43,.30), rgba(0,54,83,.32) 40%, transparent 100%),
-    radial-gradient(ellipse 50% 50% at 50% 50%,
-    rgba(0,58,94,.94), rgba(0,46,76,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
+  background: radial-gradient(ellipse 41% 41% at 50% 55%,
+    rgba(16,56,43,.28), rgba(0,54,83,.30) 40%, transparent 100%),
+    radial-gradient(ellipse 41% 41% at 50% 55%,
+    rgba(0,58,94,.94), rgba(0,56,90,.87) 51%, rgba(0,117,178,.5) 77%, transparent 100%);
 }
 :root[data-theme="night"] :is(.wm-lg, .wm-md)::before { opacity: .8; }
 /* Clip the italic f just below the baseline. */
@@ -833,7 +833,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 :is(.wm-lg, .wm-md) .wm-name > span {
   display: block;
   clip-path: inset(-12px -12px .15em);
-  background: linear-gradient(#fff6d6 12%, #fff9e4 26%, #ebc75a 50%, var(--sun-gold) 60%, #c79a35 86%);
+  background: linear-gradient(#fff9e3 12%, #fff9e4 26%, #f0d27a 50%, var(--sun-gold) 60%, #d1a847 86%);
   background-clip: text;
   color: transparent;
 }
