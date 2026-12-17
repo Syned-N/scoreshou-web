@@ -6,12 +6,13 @@
   /* GolfShou V2 brand: Imperial Jade (identity), Fairway (action), Ember (events, artwork), Porcelain / Obsidian canvases, Antique Gold (artwork). */
   --jade: #10382B; --fairway: #0E6B45; --ember: #E8551C; --gold: #B89A5E;
   /* Semantic tokens. Light. Pairs checked for WCAG AA in the V2 contrast audit. */
-  --bg: #F6F5EF; --s1: #FFFFFF; --s2: #EEEFE8; --s3: #E2E5DC; --line: #DCE0D6; --edge: #78867C;
+  /* SHOU lineup look: warm parchment canvas, ivory cards, gold hairlines (taken from the SHOU lineup sheet). */
+  --bg: #F4ECE1; --s1: #FFFCF6; --s2: #F0E7DA; --s3: #E7DCCB; --line: #E2D5BF; --edge: #857A66;
   --ink: #17251D; --dim: #526158;
   --felt: #0E6B45; --felt2: #0A5236; --rail: #0A5236;
   --acc: #E8551C; --go: #0E6B45; --on-go: #FFFFFF; --pot: #7A5200; --pos: #0E6B45; --neg: #A52D38;
   --t-go: #E2EFE5; --t-pot: #FFF3D6; --t-bogey: #FBE9D9; --bogey: #6B3300; --t-neg: #F9DEDF; --neg-ink: #8E2430;
-  --t-prize: #E8E4F5; --prize: #3B2A7A; --solid: #17251D; --on-solid: #FFFFFF;
+  --t-prize: #E8E4F5; --prize: #3B2A7A; --solid: #10382B; --on-solid: #FFFFFF;
   --sel: #E2EFE5; --sel-ring: #0E6B45; --focus: #0E6B45;
   /* Orange is for events that matter only: birdie or better, a skin won, money changing hands. Small text uses --acc-ink. */
   --t-acc: #FDE7DC; --acc-ink: #A83C10;
@@ -20,7 +21,11 @@
   --g-bonus: #FFF1CF; --g-bonus-ink: #6E4A00; --g-vegas: #F7E0EE; --g-vegas-ink: #85205F; --g-sixes: #DDEFF8; --g-sixes-ink: #0B4E72; --g-split: #FBE4DF; --g-split-ink: #8A2B1B; --g-stableford: #ECE6FB; --g-stableford-ink: #4A2D9A;
   --g-stroke: #E5E9EF; --g-stroke-ink: #2F4257; --g-target: #F2E6DA; --g-target-ink: #683B19; --g-lunch: #ECEFD6; --g-lunch-ink: #4A5410;
   --hero: #10382B; --hero2: #0A281F; --hero-ink: #FFFFFF; --hero-dim: #CFE3D7; --hero-num: #FFFFFF; --hero-edge: transparent; --hero-glow: none; --hero-btn: #FFFFFF; --hero-btn-ink: #10382B;
+  /* Primary buttons and active tabs: Imperial Jade in daylight. Gold: lines and decoration (--gold), text (--gold-ink, AA on parchment). */
+  --primary: #10382B; --on-primary: #FFFFFF; --gold-line: #CDB689; --gold-ink: #7A5F28; --hero-gold: #D4B97E;
   --ui: Barlow, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Headings and labels: Cinzel, the carved Roman capitals on the SHOU lineup plaques. Numbers stay Barlow Condensed. */
+  --head: Cinzel, "Trajan Pro", Georgia, serif;
   --num: "Barlow Condensed", "Arial Narrow", Barlow, sans-serif;
   /* Type scale */
   --fs-hole: 52px; --fs-score: 30px; --fs-total: 46px; --fs-h1: 27px; --fs-card: 19px; --fs-name: 18px; --fs-body: 16px; --fs-small: 14px; --fs-tiny: 13px;
@@ -36,6 +41,7 @@
   --t-go: #294636; --t-pot: #3A2E0E; --t-bogey: #4A3112; --bogey: #FFD9A8; --t-neg: #4A2226; --neg-ink: #FFB8BD;
   --t-prize: #2A2440; --prize: #CFC4FF; --solid: #F5F6F0; --on-solid: #121A16;
   --sel: #294636; --sel-ring: #9AD8B1; --focus: #9AD8B1;
+  --primary: #0E6B45; --on-primary: #FFFFFF; --gold-line: #5E5033; --gold-ink: #D4B97E; --hero-gold: #D4B97E;
   --t-acc: #4A2412; --acc-ink: #FF9B70;
   --g-match: #1C2B44; --g-match-ink: #A9C7FF; --g-skins: #143D2A; --g-skins-ink: #7FE7B0; --g-buggy: #12383A; --g-buggy-ink: #84E0D9;
   --g-bonus: #3A2E0E; --g-bonus-ink: #FFD257; --g-vegas: #40182F; --g-vegas-ink: #FFB0E0; --g-sixes: #10303F; --g-sixes-ink: #92D5F5; --g-split: #3F1D18; --g-split-ink: #FFB6A8; --g-stableford: #2A2440; --g-stableford-ink: #CFC4FF;
@@ -568,3 +574,29 @@ details.more > .stack { padding: 6px 0 4px; }
 .revrow .revlabel { display: block; overflow-wrap: anywhere; }
 .revrow .revcheck { display: block; margin-top: 4px; color: var(--pot); font-weight: 600; }
 .revrow.revflag .revlabel { font-weight: 600; }
+
+/* ---------------------------------------------------------------- SHOU branding
+   Matches the SHOU lineup sheet: parchment ground, jade for headers and primary buttons, antique gold for fine lines,
+   Cinzel capitals for headings. Score entry, tables and money keep Barlow Condensed so numbers stay easy to read on a phone.
+   Themed backgrounds (cherry blossom and Mount Fuji, tropical plants) are not in yet: see the note in the PR. */
+button.primary, .btn.primary { background: var(--primary); color: var(--on-primary); }
+h2 { font: 700 var(--fs-tiny)/1.2 var(--head); letter-spacing: .16em; color: var(--jade); display: flex; align-items: center; gap: 10px; }
+:root[data-theme="night"] h2 { color: var(--gold-ink); }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--gold-line); }
+hr { border-top-color: var(--gold-line); }
+.card, .list-item, .tile { box-shadow: 0 0 0 1px var(--line), 0 1px 2px #5e4b2a14; }
+.topbar .title, h1.pagetitle { font-family: var(--head); font-weight: 700; letter-spacing: .02em; color: var(--jade); }
+:root[data-theme="night"] :is(.topbar .title, h1.pagetitle) { color: var(--ink); }
+.topbar { box-shadow: 0 1px 0 var(--gold-line); }
+.brand-sm, .page > .brand, .login-hero .brand { font-family: var(--head); letter-spacing: .02em; }
+.brand-sm b { color: var(--gold-ink); }
+.tabs button[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
+.tabbar { border-top-color: var(--gold-line); }
+.tabbar button[aria-current="page"]::before { background: var(--gold-line); }
+:root:not([data-theme="night"]) .tabbar button[aria-current="page"]::before { background: #B89A5E; }
+.tray .hd b { font-family: var(--head); letter-spacing: .03em; }
+.hero { box-shadow: inset 0 0 0 1px #B89A5E66, var(--hero-glow); }
+.hero h2 { color: var(--hero-gold); }
+.hero h2::after { background: #B89A5E66; }
+.holehead .hlabel, .holehero .hmeta .l { font-family: var(--head); color: var(--hero-gold); opacity: 1; letter-spacing: .14em; }
+.gtype { font-family: var(--head); letter-spacing: .1em; }
