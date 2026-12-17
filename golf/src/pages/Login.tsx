@@ -46,7 +46,7 @@ export default function Login() {
       <div className="login-hero">
         <h1 className="sr">GolfShou</h1>
         <Wordmark size="lg" tagline />
-        <Keeper mood="cheeky" size={278} className="hero-keeper" />
+        <Keeper mood="cheeky" size={292} className="hero-keeper" />
       </div>
       <div className="page narrow">
         {notice && <div className="notice">{notice}</div>}
