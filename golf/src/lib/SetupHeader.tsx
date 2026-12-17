@@ -18,7 +18,7 @@ export default function SetupHeader({ title, flow, step, name }: Props) {
           {name !== undefined && <Avatar name={name} />}
           <strong>{title}</strong>
         </div>
-        <Keeper mood={round ? "curious" : "content"} size={112} />
+        <Keeper mood={round ? "curious" : "content"} size={round ? 132 : 112} />
       </div>
       {step && (
         <ol className="setup-progress" aria-label={`Step ${step} of 3`}>
