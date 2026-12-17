@@ -5,7 +5,7 @@ import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import {
   matchSegments, segmentText, matchStrokes, matchTotalStrokes, splitByNine, skinsResult, potStandings, gameFlows, gamePlayers, prizeResult,
-  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, sixesResult, splitResult, sum, remapGame, gameLabel,
+  skinsPlayerStrokes, bonusEvents, targetSegments, vegasResult, vegasFour, sixesResult, splitResult, sum, remapGame, gameLabel,
   type MatchConfig, type SkinsConfig, type PotConfig, type BonusConfig, type TargetConfig, type VegasConfig, type SixesConfig, type SplitConfig, type PrizeOpt,
 } from "../engine";
 
@@ -56,7 +56,7 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
       <div className="row between top">
         <div className="min0">
           <GameTag g={g} label={tagLabel(g)} />
-          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}` : `${gamePlayers(g).length} players`}</b>
+          <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? (g.config.mode === "free" ? `Free pick: ${vegasFour(g.config).map(d.nameOf).join(", ")}` : `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}`) : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
           {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(Math.abs(myNet))}</span>}
@@ -162,6 +162,7 @@ function strokeText(a: number[]) {
 }
 
 function VegasBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
+  if (cfg.mode === "free") return <VegasFreeBody cfg={cfg} d={d} />;
   const r = vegasResult(cfg, d.lite, d.course!, d.scores);
   const team = (t: [string, string]) => `${d.nameOf(t[0])} & ${d.nameOf(t[1])}`;
   const lead = r.total > 0 ? team(cfg.teamA) : r.total < 0 ? team(cfg.teamB) : null;
@@ -186,6 +187,44 @@ function VegasBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
         ))}
       </div>
       <div className="small muted">Pts are from {team(cfg.teamA)}'s side; showing the last 6 holes. ↺ = number flipped by the other team's birdie.</div>
+    </>
+  );
+}
+
+/** Free pick: pairs change hole to hole, so the standing is per player. */
+function VegasFreeBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
+  const r = vegasResult(cfg, d.lite, d.course!, d.scores);
+  const ids = vegasFour(cfg).slice().sort((x, y) => r.byPlayer[y] - r.byPlayer[x]);
+  const pair = (t: [string, string] | null) => (t ? t.map((id) => d.nameOf(id).slice(0, 6)).join(" & ") : "");
+  return (
+    <>
+      <div className="small muted">Pairs picked each hole · {stakeTxt(cfg, `${money(cfg.stake)} a point`)} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
+      {r.missing.length > 0 && <p className="notice" style={{ marginTop: 8 }}>Pairs not recorded for hole{r.missing.length > 1 ? "s" : ""} {r.missing.join(", ")}, so {r.missing.length > 1 ? "they don't" : "it doesn't"} count yet. Set them on the Score screen.</p>}
+      <div className="tbl" style={{ marginTop: 8 }}>
+        <div className="tr th vrow2"><span>Player</span><span className="num">Points</span>{!cfg.prize && <span className="num">Money</span>}</div>
+        {ids.map((id) => {
+          const v = r.byPlayer[id];
+          return (
+            <div key={id} className="tr vrow2">
+              <span className="ellipsis">{d.nameOf(id)}{id === d.meId && <span className="muted small"> · you</span>}</span>
+              <span className={`num b ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}`}>{v > 0 ? "+" : ""}{v}</span>
+              {!cfg.prize && <span className="num">{v ? `${v > 0 ? "+" : "−"}${money(Math.abs(v) * cfg.stake)}` : "–"}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="tbl">
+        <div className="tr th vrow"><span>Hole</span><span>Pair</span><span className="num">Other</span><span className="num">Pts</span></div>
+        {r.holes.filter((h) => h.done).slice(-6).map((h) => (
+          <div key={h.hole} className="tr vrow">
+            <span>{h.hole}</span>
+            <span className="ellipsis small">{pair(h.pairA)} {h.a}{h.flipped === "A" ? " ↺" : ""}</span>
+            <span className="num small">{h.b}{h.flipped === "B" ? " ↺" : ""}</span>
+            <span className={`num b ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : "muted"}`}>{h.points > 0 ? "+" : ""}{h.points}</span>
+          </div>
+        ))}
+      </div>
+      <div className="small muted">Pts are from the pair named on each line; showing the last 6 holes. Each hole, each player on the losing pair pays one on the winning pair.</div>
     </>
   );
 }
@@ -761,6 +800,7 @@ function VegasForm({ d, done }: { d: RoundData; done: () => void }) {
   const [allow, setAllow] = useState("100");
   const [basis, setBasis] = useState<"full" | "low">("low");
   const [flip, setFlip] = useSavedFlag("v_flip", true);
+  const [free, setFree] = useSavedFlag("v_free", false);
   const four = slots.filter(Boolean);
   const ready = four.length === 4 && new Set(four).size === 4;
   const hcp = (id: string) => d.players.find((p) => p.id === id)?.handicap ?? 0;
@@ -775,31 +815,48 @@ function VegasForm({ d, done }: { d: RoundData; done: () => void }) {
     setSlots([ids[0], ids[3], ids[1], ids[2]]);   // best + worst v the middle two
   }
   async function save() {
-    const cfg: VegasConfig = { teamA: [slots[0], slots[1]], teamB: [slots[2], slots[3]], stake: pz.money ? num(stake) : 1, net, allowance: num(allow), basis, flip, ...pz.cfg };
+    const cfg: VegasConfig = { teamA: [slots[0], slots[1]], teamB: [slots[2], slots[3]], stake: pz.money ? num(stake) : 1, net, allowance: num(allow), basis, flip, ...pz.cfg,
+      ...(free ? { mode: "free" as const, picks: Array(18).fill(null) } : {}) };
     if (await insertGames(d, [{ type: "vegas", config: cfg }])) done();
   }
   const opts = d.players.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.handicap})</option>);
   const pick = (k: number) => (
-    <select id={`v_${k}`} className="grow" value={slots[k]} onChange={(e) => setSlot(k, e.target.value)} aria-label={`Team ${k < 2 ? 1 : 2} player ${(k % 2) + 1}`}>
+    <select id={`v_${k}`} className="grow" value={slots[k]} onChange={(e) => setSlot(k, e.target.value)} aria-label={free ? `Player ${k + 1}` : `Team ${k < 2 ? 1 : 2} player ${(k % 2) + 1}`}>
       <option value="">Player</option>{opts}
     </select>
   );
   return (
     <>
       <p className="small muted">Two v two. Each hole your two scores make a number, low score first: a 4 and a 5 is 45. The lower number wins the difference in points. A 10 or more goes first (4 and 10 is 104).</p>
-      <span className="lbl">Team 1</span>
-      <div className="row gap">{pick(0)}{pick(1)}</div>
-      <span className="lbl">Team 2</span>
-      <div className="row gap">{pick(2)}{pick(3)}</div>
-      <div className="row gap wrap">
-        <button className="ghost small" onClick={shuffle}>Shuffle teams</button>
-        <button className="ghost small" onClick={balance}>Balance: best + worst v middle two</button>
+      <span className="lbl">Pairs</span>
+      <div className="seg" role="group" aria-label="Pairs">
+        <button aria-pressed={!free} onClick={() => setFree(false)}>Same all round</button>
+        <button aria-pressed={free} onClick={() => setFree(true)}>Free pick each hole</button>
       </div>
-      <span className="small muted">Picked on the tee (drivers together, balls thrown left and right)? Just set the teams to match.</span>
+      {free ? (
+        <>
+          <span className="small muted">Pairs can change every hole, e.g. after the drives: left two, right two or the middle two. Whoever is scoring taps who is paired on each hole. Who calls it is up to you.</span>
+          <span className="lbl">The four players</span>
+          <div className="row gap">{pick(0)}{pick(1)}</div>
+          <div className="row gap">{pick(2)}{pick(3)}</div>
+        </>
+      ) : (
+        <>
+          <span className="lbl">Team 1</span>
+          <div className="row gap">{pick(0)}{pick(1)}</div>
+          <span className="lbl">Team 2</span>
+          <div className="row gap">{pick(2)}{pick(3)}</div>
+          <div className="row gap wrap">
+            <button className="ghost small" onClick={shuffle}>Shuffle teams</button>
+            <button className="ghost small" onClick={balance}>Balance: best + worst v middle two</button>
+          </div>
+          <span className="small muted">Picked on the tee (drivers together, balls thrown left and right)? Just set the teams to match.</span>
+        </>
+      )}
       {four.length === 4 && !ready && <p className="err">Pick four different players.</p>}
       {pz.money && <label className="bigstake">$ per point <input id="v_stake" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} /></label>}
       {pz.money && <span className="small muted">Each player on the losing side pays one player on the winning side: 20 points at $1 is $20 each.</span>}
-      <button className="primary big" disabled={!ready} onClick={save}>Add Vegas</button>
+      <button className="primary big" disabled={!ready} onClick={save}>{free ? "Add Vegas (free pick)" : "Add Vegas"}</button>
       <More summary={`${net ? "Net" : "Gross"} · ${flip ? "birdie flips" : "no birdie flip"}`}>
       <div className="seg" role="group" aria-label="Gross or net">
         <button aria-pressed={net} onClick={() => setNet(true)}>Net</button>

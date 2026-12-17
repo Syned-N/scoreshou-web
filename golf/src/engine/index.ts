@@ -423,9 +423,31 @@ export interface VegasConfig extends PrizeOpt {
   basis: "full" | "low";
   flip: boolean;          // a birdie flips the other team's number (high score first)
   custom?: Record<string, number> | null;
+  /**
+   * "free": pairs can change every hole (left two, right two or the middle two after the drives).
+   * The four players are teamA + teamB; picks[i] is who teamA[0] is paired with on hole i+1 (null = not picked yet).
+   * Missing or "fixed": teamA v teamB all round.
+   */
+  mode?: "fixed" | "free";
+  picks?: (string | null)[];
 }
 
-export interface VegasHole { hole: number; a: number | null; b: number | null; points: number; flipped: "A" | "B" | null; done: boolean }
+/** pairA is the side points are counted for (in free pick, the side teamA[0] is on). */
+export interface VegasHole {
+  hole: number; a: number | null; b: number | null; points: number; flipped: "A" | "B" | null; done: boolean;
+  pairA: [string, string] | null; pairB: [string, string] | null; needsPick: boolean;
+}
+
+export const vegasFour = (cfg: VegasConfig): string[] => [...cfg.teamA, ...cfg.teamB];
+
+/** Who plays with whom on hole i (0-based); null when free pick and nobody has recorded the pairs yet. */
+export function vegasPairs(cfg: VegasConfig, i: number): { A: [string, string]; B: [string, string] } | null {
+  if (cfg.mode !== "free") return { A: cfg.teamA, B: cfg.teamB };
+  const four = vegasFour(cfg), anchor = four[0], partner = cfg.picks?.[i];
+  if (!partner || partner === anchor || !four.includes(partner)) return null;
+  const rest = four.filter((id) => id !== anchor && id !== partner) as [string, string];
+  return { A: [anchor, partner], B: rest };
+}
 
 /** The team number: low score first (4 and 5 = 45); a 10 or more goes first (4 and 10 = 104); flipped = high first. */
 export function vegasNumber(x: number, y: number, flipped: boolean): number {
@@ -441,32 +463,40 @@ export function vegasStrokes(cfg: VegasConfig, players: PlayerLite[], si: number
   return Object.fromEntries(ps.map((p) => [p.id, cfg.net ? allocate(skinsPlayerStrokes(asSkins, p, low), si) : Array(HOLES).fill(0)]));
 }
 
-/** points > 0: team A won that many points on the hole. */
+/**
+ * Hole by hole: points > 0 means pairA won that many points. byPlayer is each player's running points
+ * (the same as the team total in fixed pairs; in free pick, what each player has won or lost with whoever they were paired with).
+ */
 export function vegasResult(cfg: VegasConfig, players: PlayerLite[], course: Course, scores: Scores) {
   const st = vegasStrokes(cfg, players, course.si);
   const holes: VegasHole[] = [];
+  const byPlayer: Record<string, number> = Object.fromEntries(vegasFour(cfg).map((id) => [id, 0]));
   let total = 0, played = 0;
   for (let i = 0; i < HOLES; i++) {
     const net = (id: string) => { const g = gross(scores, id, i); return g == null || !st[id] ? null : g - st[id][i]; };
-    const [a1, a2, b1, b2] = [...cfg.teamA, ...cfg.teamB].map(net);
-    if (a1 == null || a2 == null || b1 == null || b2 == null) { holes.push({ hole: i + 1, a: null, b: null, points: 0, flipped: null, done: false }); continue; }
+    const pr = vegasPairs(cfg, i);
+    const scored = vegasFour(cfg).every((id) => net(id) != null);
+    if (!pr) { holes.push({ hole: i + 1, a: null, b: null, points: 0, flipped: null, done: false, pairA: null, pairB: null, needsPick: scored }); continue; }
+    const [a1, a2, b1, b2] = [...pr.A, ...pr.B].map(net);
+    if (a1 == null || a2 == null || b1 == null || b2 == null) { holes.push({ hole: i + 1, a: null, b: null, points: 0, flipped: null, done: false, pairA: pr.A, pairB: pr.B, needsPick: false }); continue; }
     const par = course.par[i];
     const birdieA = Math.min(a1, a2) < par, birdieB = Math.min(b1, b2) < par;
     const flipA = cfg.flip && birdieB && !birdieA, flipB = cfg.flip && birdieA && !birdieB;
     const a = vegasNumber(a1, a2, flipA), b = vegasNumber(b1, b2, flipB);
     const points = b - a;
     total += points; played++;
-    holes.push({ hole: i + 1, a, b, points, flipped: flipA ? "A" : flipB ? "B" : null, done: true });
+    pr.A.forEach((id) => { byPlayer[id] += points; }); pr.B.forEach((id) => { byPlayer[id] -= points; });
+    holes.push({ hole: i + 1, a, b, points, flipped: flipA ? "A" : flipB ? "B" : null, done: true, pairA: pr.A, pairB: pr.B, needsPick: false });
   }
-  return { holes, total, played, strokes: st };
+  return { holes, total, played, strokes: st, byPlayer, missing: holes.filter((h) => h.needsPick).map((h) => h.hole) };
 }
 
 export function vegasFlows(cfg: VegasConfig, players: PlayerLite[], course: Course, scores: Scores, label: string): Flow[] {
   const flows: Flow[] = [];
   if (!cfg.stake) return flows;
   vegasResult(cfg, players, course, scores).holes.forEach((h) => {
-    if (!h.done || !h.points) return;
-    const [win, lose] = h.points > 0 ? [cfg.teamA, cfg.teamB] : [cfg.teamB, cfg.teamA];
+    if (!h.done || !h.points || !h.pairA || !h.pairB) return;
+    const [win, lose] = h.points > 0 ? [h.pairA, h.pairB] : [h.pairB, h.pairA];
     [0, 1].forEach((k) => flows.push({ from: lose[k], to: win[k], amount: Math.abs(h.points) * cfg.stake, decided: true, label: `${label} · hole ${h.hole}` }));
   });
   return flows;
@@ -646,7 +676,9 @@ export function gameLabel(g: GameRow, nameOf: (id: string) => string): string {
     case "stroke": return `Net medal (${g.config.players.length})`;
     case "bonus": return `Birdies (${g.config.players.length})`;
     case "target": return `${nameOf(g.config.a)} v ${nameOf(g.config.b)} targets`;
-    case "vegas": return `Vegas ${nameOf(g.config.teamA[0])} & ${nameOf(g.config.teamA[1])} v ${nameOf(g.config.teamB[0])} & ${nameOf(g.config.teamB[1])}`;
+    case "vegas": return g.config.mode === "free"
+      ? `Vegas free pick: ${vegasFour(g.config).map(nameOf).join(", ")}`
+      : `Vegas ${nameOf(g.config.teamA[0])} & ${nameOf(g.config.teamA[1])} v ${nameOf(g.config.teamB[0])} & ${nameOf(g.config.teamB[1])}`;
     case "sixes": return `Sixes (${g.config.players.map(nameOf).join(", ")})`;
     case "split": return `6-Point Split (${g.config.players.map(nameOf).join(", ")})`;
   }
@@ -760,5 +792,7 @@ export function remapGame<T extends GameRow>(g: T, oldIds: Set<string>, map: Rec
     return v;
   };
   const cfg = walk(g.config) as T["config"];
+  // Each hole's Vegas pairs belong to that day's round; a new round picks again.
+  if (g.type === "vegas" && (cfg as VegasConfig).mode === "free") (cfg as VegasConfig).picks = Array(HOLES).fill(null);
   return missing ? null : cfg;
 }
