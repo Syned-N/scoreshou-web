@@ -39,7 +39,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="login-hero">
-        <Shou size={56} main="#fff" dark="#D5F2E1" accent="#FFB37A" eye="#0E6B45" pole="#fff" />
+        <Shou size={72} />
         <h1 className="brand">Golf<b>Shou</b></h1>
         <p>Every side game, one scorecard. Match play and skins worked out as you go, and one tidy list of who pays whom at the 19th hole.</p>
       </div>
