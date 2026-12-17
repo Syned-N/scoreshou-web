@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import { gross, gameShots, playOrder, skinsResult } from "../engine";
+import { gross, gameShots, playOrder, skinsResult, vegasFour, vegasPairs, type VegasConfig } from "../engine";
+import { api, errMsg } from "../lib/api";
 import Avatar from "../lib/Avatar";
 import GameTag, { gameKind, type GameKind } from "../lib/GameTag";
 
@@ -79,8 +80,10 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     const left = group.filter((p) => p.id !== pid && gross(scores, p.id, i) == null);
     if (left.length) { setSel(left[0].id); return; }
     setSel(null);
-    // Everyone's in: move on by itself, unless this was a correction to a finished hole.
-    if (!wasDone && hole !== lastHole) {
+    // Everyone's in: move on by itself, unless this was a correction to a finished hole,
+    // or a free-pick Vegas game still needs this hole's pairs.
+    const needsPairs = d.games.some((g) => g.type === "vegas" && g.config.mode === "free" && vegasFour(g.config).some((id) => group.some((p) => p.id === id)) && !vegasPairs(g.config, i));
+    if (!wasDone && hole !== lastHole && !needsPairs) {
       window.clearTimeout(advance.current);
       advance.current = window.setTimeout(() => setHole(after(hole)), 900);
     }
@@ -180,9 +183,53 @@ export default function ScoreTab({ d }: { d: RoundData }) {
           );
         })}
       </div>
+      {d.games.map((g) => g.type === "vegas" && g.config.mode === "free" && vegasFour(g.config).some((id) => group.some((p) => p.id === id))
+        ? <VegasPick key={g.id} id={g.id} cfg={g.config} d={d} hole={hole} /> : null)}
+
       <p className="hint">{!live ? "This round is finished. The organiser can reopen it from Settle." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} fix={fix} />
+    </div>
+  );
+}
+
+/**
+ * Vegas free pick: who is paired with whom on this hole. Three ways to pair four players;
+ * whoever is scoring taps the one the group called. Who calls it isn't checked.
+ */
+function VegasPick({ id, cfg, d, hole }: { id: string; cfg: VegasConfig; d: RoundData; hole: number }) {
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { setEdit(false); }, [hole]);
+  const four = vegasFour(cfg), anchor = four[0];
+  const now = vegasPairs(cfg, hole - 1);
+  const names = (t: string[]) => t.map(d.nameOf).join(" & ");
+  const opts = four.slice(1).map((partner) => ({ partner, A: [anchor, partner], B: four.filter((x) => x !== anchor && x !== partner) }));
+  const prev = hole > 1 ? cfg.picks?.[hole - 2] : null;
+  async function set(partner: string | null) {
+    setBusy(true);
+    try { await api("PUT", `/games/${id}/pick`, { hole, partner }); d.reload(); setEdit(false); }
+    catch (e) { d.toast(errMsg(e)); } finally { setBusy(false); }
+  }
+  const allIn = four.every((pid) => gross(d.scores, pid, hole - 1) != null);
+  if (now && !edit) {
+    return (
+      <div className="card vpick set" aria-label={`Vegas pairs on hole ${hole}`}>
+        <span className="min0"><GameTag kind="vegas" size="mini" label="Vegas" /> <b>{names(now.A)}</b> v <b>{names(now.B)}</b></span>
+        {d.live && <button className="ghost small" onClick={() => setEdit(true)}>Change</button>}
+      </div>
+    );
+  }
+  return (
+    <div className={`card stack-s vpick${allIn && !now ? " need" : ""}`} role="group" aria-label={`Vegas pairs on hole ${hole}`}>
+      <span className="row between"><b><GameTag kind="vegas" size="mini" label="Vegas" /> Who's paired on hole {hole}?</b>{now && <button className="ghost small" onClick={() => setEdit(false)}>Cancel</button>}</span>
+      {allIn && !now && <span className="small b">Everyone's scored. Pick the pairs so this hole counts.</span>}
+      {d.live ? opts.map((o) => (
+        <button key={o.partner} className={`vopt${now && now.A[1] === o.partner ? " on" : ""}`} aria-pressed={!!now && now.A[1] === o.partner} disabled={busy} onClick={() => set(o.partner)}>
+          <b>{names(o.A)}</b><span className="vs">v</span><b>{names(o.B)}</b>{prev === o.partner && <span className="small muted vsame">same as hole {hole - 1}</span>}
+        </button>
+      )) : <span className="small muted">Pairs weren't recorded for this hole.</span>}
+      {now && d.live && <button className="ghost small" disabled={busy} onClick={() => set(null)}>Clear the pairs for this hole</button>}
     </div>
   );
 }

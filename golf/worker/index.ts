@@ -551,12 +551,36 @@ on("POST", "/api/rounds/:id/games", async ({ req, env, params, body }) => {
   const rows: { type: string; config: unknown }[] = Array.isArray(body.games) ? body.games.slice(0, 200) : [];
   if (!rows.length) fail(400, "No games to add");
   rows.forEach((g) => { if (!GAME_TYPES.has(g.type) || typeof g.config !== "object" || !g.config) fail(400, "Unknown game type"); });
+  // Vegas free pick starts with no pairs chosen; they're recorded hole by hole.
+  rows.forEach((g) => { const c = g.config as { mode?: string; picks?: unknown }; if (g.type === "vegas" && c.mode === "free") c.picks = Array(18).fill(null); });
   const t = now();
   await env.DB.batch([
     ...rows.map((g) => env.DB.prepare("INSERT INTO games (id, round_id, type, config, created_by, created_at) VALUES (?,?,?,?,?,?)")
       .bind(uuid(), r.id, g.type, JSON.stringify(g.config), me.id, t)),
     bump(env, r.id),
   ]);
+  return { ok: true };
+});
+
+// Vegas free pick: anyone scoring the round records who is paired with whom on a hole (null clears it).
+// Who calls the pairs isn't enforced. One hole is written at a time, so two phones can't overwrite each other's holes.
+on("PUT", "/api/games/:id/pick", async ({ req, env, params, body }) => {
+  const me = await auth(req, env);
+  const g = await env.DB.prepare("SELECT id, round_id, type, config FROM games WHERE id = ?").bind(params[0]).first<{ id: string; round_id: string; type: string; config: string }>()
+    ?? fail(404, "Game not found");
+  const r = await roundFor(env, g.round_id, me);
+  needLive(r);
+  const cfg = JSON.parse(g.config) as { mode?: string; teamA: string[]; teamB: string[]; picks?: unknown };
+  if (g.type !== "vegas" || cfg.mode !== "free") fail(400, "This game keeps the same pairs all round");
+  const hole = Number(body.hole);
+  if (!Number.isInteger(hole) || hole < 1 || hole > 18) fail(400, "Hole must be 1 to 18");
+  const partner = body.partner == null ? null : String(body.partner);
+  if (partner != null && ![cfg.teamA[1], ...cfg.teamB].includes(partner)) fail(400, "Pick one of the other three players in this Vegas game");
+  const stmts: D1PreparedStatement[] = [];
+  if (!Array.isArray(cfg.picks) || cfg.picks.length !== 18)
+    stmts.push(env.DB.prepare("UPDATE games SET config = json_set(config, '$.picks', json(?)) WHERE id = ?").bind(JSON.stringify(Array(18).fill(null)), g.id));
+  stmts.push(env.DB.prepare(`UPDATE games SET config = json_set(config, '$.picks[${hole - 1}]', ?) WHERE id = ?`).bind(partner, g.id), bump(env, r.id));
+  await env.DB.batch(stmts);
   return { ok: true };
 });
 
