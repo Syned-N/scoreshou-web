@@ -106,7 +106,7 @@ export default function NewRound() {
 
   const list = useMemo(() => toGuests(guests), [guests]);
   const courseOk = !!course && !!course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
-  const ok = name.trim() && courseOk && !guestsInvalid(guests);
+  const ok = name.trim() && courseOk && !guestsInvalid(guests, [profile?.display_name || ""]);
 
   async function create() {
     if (!profile || !ok || !course) return;
@@ -264,7 +264,7 @@ export default function NewRound() {
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
           <b>Everyone else</b>
-          <GuestFields rows={guests} onChange={setGuests} />
+          <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} />
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 

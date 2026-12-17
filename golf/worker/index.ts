@@ -176,11 +176,36 @@ async function newInviteCode(env: Env): Promise<string> {
   return fail(500, "Couldn't make an invite code. Try again.");
 }
 
-interface GuestIn { name?: unknown; handicap?: unknown; flight?: unknown }
+interface GuestIn { name?: unknown; handicap?: unknown; flight?: unknown; user_id?: unknown }
+/** A handicap from the phone: blank is 0; anything else must be a number from -10 to 54. */
+const hcpIn = (v: unknown): number => {
+  if (v == null || v === "") return 0;
+  return numOrNull(v, -10, 54) ?? fail(400, "Handicap must be a number from -10 to 54");
+};
 const guestRow = (env: Env, rid: string, g: GuestIn, userId: string | null = null, paynow: string | null = null) =>
   env.DB.prepare("INSERT INTO round_players (id, round_id, user_id, name, handicap, flight, paynow, created_at) VALUES (?,?,?,?,?,?,?,?)")
-    .bind(uuid(), rid, userId, str(g.name, 40, "Name"), numOrNull(g.handicap, -10, 54) ?? 0,
+    .bind(uuid(), rid, userId, str(g.name, 40, "Name"), hcpIn(g.handicap),
       Math.max(1, Math.min(20, Math.round(Number(g.flight) || 1))), paynow, now());
+
+/**
+ * Players added with an account: only people the organiser has already played a round with, each once.
+ * Returns the account's PayNow for each, so the new row matches what joining by link would give.
+ * Never matches by name: the phone must send the account id it got from /api/recent-players.
+ */
+async function knownAccounts(env: Env, me: User, list: GuestIn[], already: Set<string>): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (const g of list) {
+    if (g.user_id == null || g.user_id === "") continue;
+    const uid = String(g.user_id);
+    if (uid === me.id || already.has(uid) || out.has(uid)) fail(409, `${String(g.name || "That player")} is already in this round`);
+    const ok = await env.DB.prepare(
+      "SELECT u.paynow FROM round_players a JOIN round_players b ON a.round_id = b.round_id JOIN users u ON u.id = b.user_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1")
+      .bind(me.id, uid).first<{ paynow: string | null }>()
+      ?? fail(403, "You can only add an account you've played a round with. Send them the invite link instead.");
+    out.set(uid, ok.paynow);
+  }
+  return out;
+}
 
 /* ------------------------------------------------------------------ routes */
 
@@ -320,7 +345,8 @@ on("POST", "/api/rounds", async ({ req, env, body }) => {
     .bind(rid, name, playedOn, courseName, JSON.stringify(par), JSON.stringify(si), code, me.id, now(), tee, rating, slope, courseId));
   if (body.start_hole === 10) stmts.push(env.DB.prepare("UPDATE rounds SET start_hole = 10 WHERE id = ?").bind(rid));
   stmts.push(guestRow(env, rid, { name: me.display_name, handicap: me.handicap ?? 0, flight: body.my_flight }, me.id, me.paynow));
-  guests.forEach((g) => stmts.push(guestRow(env, rid, g)));
+  const linked = await knownAccounts(env, me, guests, new Set());
+  guests.forEach((g) => { const uid = g.user_id ? String(g.user_id) : null; stmts.push(guestRow(env, rid, g, uid, uid ? linked.get(uid) ?? null : null)); });
   await env.DB.batch(stmts);
   return { id: rid, invite_code: code };
 });
@@ -358,7 +384,9 @@ on("POST", "/api/rounds/:id/players", async ({ req, env, params, body }) => {
   needOwner(r, "add players"); needLive(r);
   const list: GuestIn[] = Array.isArray(body.players) ? body.players.slice(0, 60) : [];
   if (!list.length) fail(400, "Add at least one name");
-  await env.DB.batch([...list.map((g) => guestRow(env, r.id, g)), bump(env, r.id)]);
+  const { results: inRound } = await env.DB.prepare("SELECT user_id FROM round_players WHERE round_id = ? AND user_id IS NOT NULL").bind(r.id).all<{ user_id: string }>();
+  const linked = await knownAccounts(env, me, list, new Set(inRound.map((x) => x.user_id)));
+  await env.DB.batch([...list.map((g) => { const uid = g.user_id ? String(g.user_id) : null; return guestRow(env, r.id, g, uid, uid ? linked.get(uid) ?? null : null); }), bump(env, r.id)]);
   return { ok: true };
 });
 
@@ -374,7 +402,7 @@ on("PATCH", "/api/players/:id", async ({ req, env, params, body }) => {
   }
   await env.DB.batch([
     env.DB.prepare("UPDATE round_players SET name = ?, handicap = ?, flight = ?, paynow = ? WHERE id = ?").bind(
-      str(body.name, 40, "Name"), numOrNull(body.handicap, -10, 54) ?? 0,
+      str(body.name, 40, "Name"), hcpIn(body.handicap),
       Math.max(1, Math.min(20, Math.round(Number(body.flight) || 1))), str(body.paynow, 20, "PayNow", false), p.id),
     bump(env, r.id),
   ]);
@@ -521,6 +549,25 @@ on("POST", "/api/payments/:id/status", async ({ req, env, params, body }) => {
 });
 
 // --- joining by invite code
+// People this account has played with, most recent first: accounts (linkable) and guests (name and handicap only).
+on("GET", "/api/recent-players", async ({ req, env }) => {
+  const me = await auth(req, env);
+  const { results: accounts } = await env.DB.prepare(
+    `SELECT b.user_id, b.name, b.handicap, MAX(r.created_at) AS last FROM round_players a
+       JOIN round_players b ON b.round_id = a.round_id JOIN rounds r ON r.id = b.round_id
+      WHERE a.user_id = ?1 AND b.user_id IS NOT NULL AND b.user_id != ?1 GROUP BY b.user_id ORDER BY last DESC LIMIT 12`)
+    .bind(me.id).all<{ user_id: string; name: string; handicap: number }>();
+  const { results: guests } = await env.DB.prepare(
+    `SELECT b.name, b.handicap, MAX(r.created_at) AS last FROM round_players a
+       JOIN round_players b ON b.round_id = a.round_id JOIN rounds r ON r.id = b.round_id
+      WHERE a.user_id = ?1 AND b.user_id IS NULL GROUP BY lower(b.name) ORDER BY last DESC LIMIT 12`)
+    .bind(me.id).all<{ name: string; handicap: number }>();
+  return {
+    accounts: accounts.map(({ user_id, name, handicap }) => ({ user_id, name, handicap })),
+    guests: guests.map(({ name, handicap }) => ({ name, handicap })),
+  };
+});
+
 on("GET", "/api/join/:code", async ({ req, env, params }) => {
   const me = await auth(req, env);
   const code = params[0].trim().toUpperCase();
