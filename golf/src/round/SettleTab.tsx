@@ -8,6 +8,7 @@ import { drawResultCard } from "../lib/resultCard";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
 import Avatar from "../lib/Avatar";
 import GameTag from "../lib/GameTag";
+import Shou from "../lib/Shou";
 
 const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 
@@ -116,14 +117,18 @@ export default function SettleTab({ d }: { d: RoundData }) {
         </div>
       )}
 
-      <h2>Everyone</h2>
-      <div className="card">
+      <h2>Leaderboard</h2>
+      <div className="card board">
         {rows.map((p) => {
           const v = netOf(p.id);
+          // Standard competition ranking: tied totals share a place.
+          const rank = rows.findIndex((q) => Math.round(netOf(q.id) * 100) === Math.round(v * 100)) + 1;
+          const leads = rank === 1 && v > 0;
           return (
-            <div className="tr" key={p.id}>
+            <div className={`brow ${leads ? "lead" : ""} ${p.id === d.meId ? "me" : ""}`} key={p.id}>
+              <span className="rank num" aria-label={`Place ${rank}`}>{leads ? <Shou size={26} mood="crown" /> : rank}</span>
               <span className="who"><Avatar name={p.name} /><span className="ellipsis">{p.name}{p.id === d.meId && <span className="you">you</span>}</span></span>
-              <span className={`num b ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}`}>{v > 0 ? "+" : v < 0 ? "−" : ""}{money(Math.abs(v))}</span>
+              <span className={`bnum num ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}`}>{v > 0 ? "+" : v < 0 ? "−" : ""}{money(Math.abs(v))}</span>
             </div>
           );
         })}
