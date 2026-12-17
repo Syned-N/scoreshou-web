@@ -506,14 +506,21 @@ details.more > .stack { padding: 6px 0 4px; }
 .tbl .tr.sixrow > span.min0 { display: flex; flex-direction: column; }
 .tbl .tr.srow { grid-template-columns: minmax(0, 1fr) 64px 84px; }
 
-/* ---- Add players: one line per player, Name | Hcp | Flight | remove ---- */
+/* ---- Add players: one card per player (V2 batch 4) ---- */
 .guests { display: flex; flex-direction: column; gap: 8px; }
-.guests .g-head, .guests .guest { display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px 44px; gap: 6px; align-items: center; }
-.guests .g-head span { font-size: var(--fs-tiny); font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
-.guests .guest input { width: 100%; min-width: 0; padding-left: 10px; padding-right: 8px; }
-.guests .guest input[inputmode] { text-align: center; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
-.guests .g-del { width: 44px; min-height: 44px; height: 44px; padding: 0; font-size: 24px; }
-.guests .g-err { grid-column: 1 / -1; color: var(--neg); font-size: var(--fs-small); font-weight: 600; }
+.pcard { background: var(--s2); border-radius: var(--r-ctl); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pcard.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.pcard .pc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pcard .pc-top input { flex: 1; min-width: 0; }
+.pcard .av.ph { background: transparent; box-shadow: inset 0 0 0 1.5px var(--edge); color: var(--dim); font-size: 22px; font-weight: 500; }
+.pcard .pc-row { display: flex; align-items: center; gap: 6px; padding-left: 48px; flex-wrap: wrap; }
+.pcard .pc-num { display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); font-weight: 600; color: var(--dim); }
+.pcard .pc-num input { width: 56px; text-align: center; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.pcard .pc-num:nth-child(2) input { width: 48px; }
+.pcard .status { margin-left: auto; font-size: var(--fs-tiny); font-weight: 700; padding: 4px 10px; border-radius: var(--r-pill); background: var(--s1); color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); }
+.pcard .status.acct { background: var(--t-go); color: var(--pos); box-shadow: none; }
+.guests .g-del { width: 44px; min-height: 44px; height: 44px; padding: 0; font-size: 24px; flex: none; }
+.guests .g-err { color: var(--neg); font-size: var(--fs-small); font-weight: 600; padding-left: 48px; }
 .g-add { align-self: flex-start; }
 @media (max-width: 359px) { .guests .g-head, .guests .guest { grid-template-columns: minmax(0, 1fr) 54px 46px 40px; gap: 4px; } .guests .g-del { width: 40px; } }
 
@@ -529,3 +536,14 @@ details.more > .stack { padding: 6px 0 4px; }
 .orline::before, .orline::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .idrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
 .ig { display: flex; align-items: center; justify-content: center; gap: 8px; } .ig svg { width: 20px; height: 20px; }
+.recent { display: flex; flex-direction: column; gap: 6px; }
+.recent .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.recent .chip { min-height: 40px; padding: 0 12px; border-radius: var(--r-pill); background: var(--s1); box-shadow: inset 0 0 0 1px var(--edge); font-weight: 600; font-size: var(--fs-small); }
+.recent .chip .h { color: var(--dim); font-weight: 500; margin-left: 4px; }
+.recent .chip .acct { color: var(--pos); margin-left: 4px; font-weight: 700; }
+@media (max-width: 359px) { .pcard .pc-row { padding-left: 0; } .guests .g-err { padding-left: 0; } }
+/* Players list: account / guest status as a label */
+.prow .pstat { display: inline-block; margin-left: 6px; font-size: var(--fs-tiny); font-weight: 700; padding: 1px 8px; border-radius: var(--r-pill); vertical-align: 1px; }
+.prow .pstat.acct { background: var(--t-go); color: var(--pos); }
+.prow .pstat.guest { background: var(--s2); color: var(--dim); }
+.prow.edit .g-err { color: var(--neg); font-size: var(--fs-small); font-weight: 600; }

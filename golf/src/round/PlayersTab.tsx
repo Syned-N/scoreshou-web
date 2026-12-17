@@ -4,7 +4,7 @@ import type { RoundData } from "./RoundPage";
 import type { RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { gamePlayers } from "../engine";
-import GuestFields, { blankGuest, toGuests, guestsInvalid, type GuestRow } from "../lib/GuestFields";
+import GuestFields, { blankGuest, toGuests, guestsInvalid, hcpError, type GuestRow } from "../lib/GuestFields";
 import Avatar from "../lib/Avatar";
 
 export default function PlayersTab({ d }: { d: RoundData }) {
@@ -21,7 +21,7 @@ export default function PlayersTab({ d }: { d: RoundData }) {
   }
   async function addGuests() {
     const list = toGuests(guests);
-    if (!list.length || guestsInvalid(guests)) return;
+    if (!list.length || guestsInvalid(guests, d.players.map((p) => p.name))) return;
     try { await api("POST", `/rounds/${d.round!.id}/players`, { players: list }); setGuests([blankGuest()]); d.reload(); }
     catch (e) { d.toast(errMsg(e)); }
   }
@@ -52,8 +52,8 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       {d.isOwner && d.live && (
         <div className="card stack">
           <b>Add players</b>
-          <GuestFields rows={guests} onChange={setGuests} first={d.players.length + 1} />
-          <button className="primary" onClick={addGuests} disabled={!toGuests(guests).length || guestsInvalid(guests)}>
+          <GuestFields rows={guests} onChange={setGuests} first={d.players.length + 1} taken={d.players.map((p) => p.name)} takenIds={d.players.map((p) => p.user_id).filter((x): x is string => !!x)} />
+          <button className="primary" onClick={addGuests} disabled={!toGuests(guests).length || guestsInvalid(guests, d.players.map((p) => p.name))}>
             {toGuests(guests).length > 1 ? `Add ${toGuests(guests).length} players` : "Add player"}</button>
         </div>
       )}
@@ -96,7 +96,7 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
     try {
       await api("PATCH", `/players/${p.id}`, {
         name: name.trim().slice(0, 40) || p.name,
-        handicap: Number(hcp) || 0,
+        handicap: hcp.trim() ? Number(hcp.replace(",", ".")) : 0,
         flight: Math.max(1, Math.min(20, parseInt(flight) || 1)),
         paynow: paynow.trim() || null,
       });
@@ -119,15 +119,16 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
           <label className="fld"><span className="lbl">Name</span>
             <input id={`n_${p.id}`} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="fld"><span className="lbl">Handicap</span>
-            <input id={`h_${p.id}`} inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} /></label>
+            <input id={`h_${p.id}`} inputMode="decimal" value={hcp} aria-invalid={!!hcpError(hcp)} onChange={(e) => setHcp(e.target.value)} /></label>
           <label className="fld"><span className="lbl">Flight</span>
             <input id={`f_${p.id}`} inputMode="numeric" value={flight} onChange={(e) => setFlight(e.target.value)} /></label>
         </div>
+        {hcpError(hcp) && <span className="g-err">{hcpError(hcp)}</span>}
         <label className="fld"><span className="lbl">PayNow mobile or UEN</span>
           <input id={`pn_${p.id}`} placeholder="9123 4567" inputMode="tel" value={paynow} onChange={(e) => setPaynow(e.target.value)} /></label>
         <span className="small muted">Changing a handicap doesn't change strokes in matches already set up.{d.isOwner && p.user_id && p.user_id !== d.uid ? " Unlink phone lets this player claim their name again from a new phone." : ""}</span>
         <div className="row gap-s">
-          <button className="primary small" onClick={save}>Save</button>
+          <button className="primary small" onClick={save} disabled={!!hcpError(hcp)}>Save</button>
           <button className="ghost small" onClick={() => setEdit(false)}>Cancel</button>
           {d.isOwner && p.user_id && p.user_id !== d.uid && (
             <button className={`small ${armed === "u" + p.id ? "armed" : "ghost"}`} onClick={unlink}>
@@ -147,8 +148,8 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
     <div className="prow">
       <Avatar name={p.name} />
       <div className="grow min0">
-        <b className="ellipsis">{p.name}{p.user_id === d.uid && <span className="you">you</span>}</b>
-        <span className="small muted">hcp {p.handicap} · flight {p.flight} · {p.user_id ? "joined" : "guest"}{p.paynow ? " · PayNow ✓" : ""}</span>
+        <b className="ellipsis">{p.name}{p.user_id === d.uid ? <span className="you">you</span> : <span className={`pstat ${p.user_id ? "acct" : "guest"}`}>{p.user_id ? "✓ Account" : "Guest"}</span>}</b>
+        <span className="small muted">hcp {p.handicap} · flight {p.flight}{p.paynow ? " · PayNow ✓" : ""}</span>
       </div>
       {canEdit && <button className="ghost small" onClick={() => setEdit(true)}>Edit</button>}
     </div>
