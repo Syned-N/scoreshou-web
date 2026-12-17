@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /**
  * The Keeper (the young Pixiu) in one of five poses. These are image slots: drop the finished art in
@@ -35,13 +35,21 @@ export function Pin({ size = 22 }: { size?: number }) {
 
 /** "GolfShou" in Cormorant Garamond with the pin above. The only tagline is "MORE THAN A SCORE." */
 export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" | "lg"; tagline?: boolean }) {
+  const goldId = useId();
   return (
     <span className={`wordmark wm-${size}`}>
       {tagline ? (
         <svg className="summit" viewBox="0 0 100 54" aria-hidden="true">
-          <path d="M50 4 C65 0 74 15 91 13 C72 25 63 17 50 21Z" fill="currentColor" />
+          <defs>
+            <linearGradient id={goldId} x2="0" y2="1">
+              <stop stopColor="var(--gold-top)" />
+              <stop offset=".5" stopColor="var(--gold-mid)" />
+              <stop offset="1" stopColor="var(--gold-base)" />
+            </linearGradient>
+          </defs>
+          <path d="M50 4 C65 0 74 15 91 13 C72 25 63 17 50 21Z" fill={`url(#${goldId})`} />
           <path d="M50 3V46 M3 51L31 40L50 46L69 40L97 51" fill="none"
-            stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            stroke={`url(#${goldId})`} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
       ) : <Pin size={20} />}
       <span className="wm-name">
