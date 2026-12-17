@@ -58,6 +58,13 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   const cls = (v: number | null) => (v == null ? "empty" : v - par <= -2 ? "eagle" : v - par === -1 ? "birdie" : v - par === 1 ? "bogey" : v - par >= 2 ? "double" : "par");
   const word = (v: number | null) => (v == null ? "" : v === 1 ? "Hole in one" : v - par <= -2 ? "Eagle" : v - par === -1 ? "Birdie" : v - par === 0 ? "Par" : v - par === 1 ? "Bogey" : v - par === 2 ? "Double bogey" : `${v - par} over`);
   const doneCount = order.filter((h) => holeDone(h)).length;
+  const lastHole = (order[17] ?? 17) + 1;
+  // Running score against par over the holes this player has a score on.
+  const toPar = (pid: string) => {
+    let t = 0, n = 0;
+    for (let h = 0; h < 18; h++) { const v = gross(scores, pid, h); if (v != null) { t += v - round!.par[h]; n++; } }
+    return n ? `${t === 0 ? "Level" : t > 0 ? `+${t}` : t} thru ${n}` : "";
+  };
 
   function pick(pid: string, v: number) {
     const wasDone = holeDone(i);
@@ -73,7 +80,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     if (left.length) { setSel(left[0].id); return; }
     setSel(null);
     // Everyone's in: move on by itself, unless this was a correction to a finished hole.
-    if (!wasDone && hole !== (order[17] ?? 17) + 1) {
+    if (!wasDone && hole !== lastHole) {
       window.clearTimeout(advance.current);
       advance.current = window.setTimeout(() => setHole(after(hole)), 900);
     }
@@ -85,7 +92,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     const h = skinsResult(g.config, d.lite, d.course!, scores).holes[i];
     if (!h || h.status !== "pending" || h.value < 2) return [];
     const name = g.config.teams && g.config.teams.length >= 2 ? "Buggy skins" : "Skins";
-    return [`${name}: ${h.value - 1} carried over. This hole is worth ${h.value}.`];
+    return [`${name}: ${h.value} on this hole (${h.value - 1} carried over).`];
   }) : [];
 
   // What happened on the last hole this group finished: birdies and who took the skin.
@@ -117,7 +124,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
       )}
 
       <div className="progress">
-        <div className="bar" aria-hidden="true">{order.map((h) => <i key={h} className={holeDone(h) ? "done" : h === i ? "cur" : ""} />)}</div>
+        <div className="bar" aria-hidden="true">{order.map((h) => <i key={h} className={`${holeDone(h) ? "done" : ""} ${h === i ? "cur" : ""}`} />)}</div>
         <span>{doneCount} of 18 done</span>
       </div>
 
@@ -125,14 +132,21 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         <button className="hnav" aria-label="Previous hole" onClick={() => setHole(before(hole))}>‹</button>
         <button className="hmain" onClick={() => setHole(nextOpen())} aria-label="Jump to the next unfinished hole">
           <span className="hnum">{hole}</span>
-          <span className="hmeta"><span className="l">HOLE</span><b>Par {par}</b><span className="s">Index {si}</span></span>
+          <span className="hmeta"><span className="l">{hole === lastHole ? "LAST HOLE" : "HOLE"}</span><b>Par {par}</b><span className="s">Index {si}</span></span>
         </button>
         <button className="hnav" aria-label="Next hole" onClick={() => setHole(after(hole))}>›</button>
       </section>
 
-      {fix && fix.hole === hole ? <div className="fixline" role="status">{fix.text}</div>
-        : feed && <div className="feedline" aria-live="polite">{hot && <i aria-hidden="true" />}{feed}</div>}
-      {stakes.map((t) => <div key={t} className="stakeline">{t}</div>)}
+      {/* One fixed-height slot for corrections, carry-overs and the last hole's news, so the buttons below never move. */}
+      <div className={`events ${fix && fix.hole === hole ? "is-fix" : ""}`} role="status" aria-live="polite">
+        {fix && fix.hole === hole ? <span className="ev fix"><b>Corrected.</b> {fix.text}</span> : (
+          <>
+            {stakes.map((t) => <span key={t} className="ev stake"><i className="mk-carry" aria-hidden="true" />{t}</span>)}
+            {feed && <span className="ev feed">{hot && <i className="mk-hot" aria-hidden="true" />}{feed}</span>}
+            {!stakes.length && !feed && <span className="ev quiet">Birdies, skins and carry-overs show here.</span>}
+          </>
+        )}
+      </div>
 
       <div className="prows">
         {group.map((p) => {
@@ -142,12 +156,12 @@ export default function ScoreTab({ d }: { d: RoundData }) {
           const showHigh = open && (mode === "high" || (mode === "auto" && v != null && v > par + 2));
           const nums = showHigh ? [3, 4, 5, 6, 7, 8].map((o) => par + o) : [-2, -1, 0, 1, 2].map((o) => par + o).filter((n) => n >= 1);
           return (
-            <div className={`prow2 ${open ? "open" : ""}`} key={p.id}>
+            <div className={`prow2 ${open ? "open" : ""} ${v != null && !open ? "in" : ""}`} key={p.id}>
               <button className="head" disabled={!live} aria-expanded={open} onClick={() => { setMode("auto"); setSel(open ? null : p.id); }}>
                 <Avatar name={p.name} />
                 <span className="grow min0">
                   <span className="nm">{p.name}{p.id === meId && <span className="you">you</span>}</span>
-                  <span className="sub">{v != null ? word(v) : open ? "Pick a score" : "Not in yet"}{here.length > 0 && <span className="sr">. Gets a shot in: {here.map((x) => x.label).join(", ")}</span>}</span>
+                  <span className="sub">{open && <b className="now">Scoring now</b>}{[open ? "" : v != null ? "" : "Not in yet", v != null ? word(v) : "", toPar(p.id)].filter(Boolean).map((t, k) => <span key={k}>{open || k > 0 ? " · " : ""}{t}</span>)}{here.length > 0 && <span className="sr">. Gets a shot in: {here.map((x) => x.label).join(", ")}</span>}</span>
                   {here.length > 0 && <span className="gtags" aria-hidden="true">{here.map((x, k) => <GameTag key={k} kind={x.kind} size="mini" label={x.holes[i] > 1 ? `${x.label} ×${x.holes[i]}` : x.label} />)}</span>}
                 </span>
                 <span className={`sc ${cls(v)} ${fix && fix.hole === hole && fix.pid === p.id ? "changed" : ""}`} aria-live="polite">{v ?? "–"}</span>
@@ -229,7 +243,7 @@ function Card({ d, hole, onPick, shots, group, fix }: { d: RoundData; hole: numb
                 const v = gross(scores, p.id, h), rel = v == null ? 0 : v - par[h], n = maxShots(shots[p.id], h);
                 return (
                   <td key={p.id} className={`sv ${v == null ? "" : rel <= -1 ? "u" : rel >= 2 ? "o2" : rel === 1 ? "o1" : ""} ${fix && fix.hole === h + 1 && fix.pid === p.id ? "changed" : ""}`}>
-                    {v ?? ""}{n > 0 && <span className="dots" aria-label={`${n} shot${n > 1 ? "s" : ""}`}>{"●".repeat(Math.min(n, 3))}</span>}
+                    {v != null && <span className={`mk ${rel <= -2 ? "m-u2" : rel === -1 ? "m-u1" : rel === 1 ? "m-o1" : rel >= 2 ? "m-o2" : ""}`}>{v}</span>}{n > 0 && <span className="dots" aria-label={`${n} shot${n > 1 ? "s" : ""}`}>{"●".repeat(Math.min(n, 3))}</span>}
                   </td>
                 );
               })}
@@ -240,7 +254,7 @@ function Card({ d, hole, onPick, shots, group, fix }: { d: RoundData; hole: numb
           <tr className="sub total"><td>Tot</td><td>{sumPar(0, 18)}</td><td />{group.map((p) => <td key={p.id}>{tot(p.id, 0, 18)}</td>)}</tr>
         </tbody>
       </table>
-      <p className="hint pad">Tap a hole to go to it. Out is the front nine, In is the back nine. ● = a shot on that hole in at least one game.</p>
+      <p className="hint pad">Tap a hole to go to it. Out is the front nine, In is the back nine. Circle = under par, two circles = eagle or better, square = bogey, two squares = double bogey or worse. ● = a shot on that hole in at least one game.</p>
     </div>
   );
 }

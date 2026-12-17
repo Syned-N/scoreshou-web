@@ -439,3 +439,65 @@ details.more > .stack { padding: 6px 0 4px; }
 .themepick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .card .gtag + b.big { display: block; margin-top: 6px; }
 .tile .gtag.icon { margin-bottom: 6px; }
+
+/* ---- V2 batch 2: Score screen ---- */
+/* Progress: done = filled, to play = hollow, current = taller with a ring. Shape, not only colour. */
+.progress .bar { align-items: center; }
+.progress .bar i { height: 8px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.progress .bar i.done { background: var(--pos); box-shadow: none; }
+.progress .bar i.cur { height: 16px; background: var(--s1); box-shadow: 0 0 0 2px var(--sel-ring); }
+.progress .bar i.cur.done { background: var(--pos); }
+.progress span { color: var(--ink); }
+
+/* Hole header: number first, par second, index third. */
+.holehero { padding: 12px; min-height: 88px; }
+.holehero .hmain { gap: 16px; }
+.holehero .hnum { font-size: 64px; letter-spacing: -.02em; min-width: 1.15em; text-align: center; }
+.holehero .hmeta .l { font-size: 13px; letter-spacing: .1em; }
+.holehero .hmeta b { font-size: 24px; line-height: 1.15; }
+.holehero .hmeta .s { font-size: 15px; }
+
+/* Events: always the same height, so nothing below it moves. */
+.events { display: flex; flex-direction: column; justify-content: center; gap: 2px; height: calc(2 * 1.35em + 16px); padding: 8px 14px; border-radius: var(--r-ctl); background: var(--s2); font-size: 15px; line-height: 1.35; font-weight: 600; overflow: hidden; }
+.events .ev { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; min-width: 0; }
+.events .ev:only-child { -webkit-line-clamp: 2; }
+.events .ev > i { display: inline-block; vertical-align: .05em; margin-right: 8px; }
+.events .ev.quiet { color: var(--dim); font-weight: 500; }
+.events .ev.stake { color: var(--ink); }
+.events.is-fix { background: var(--s1); box-shadow: inset 0 0 0 2px var(--ink); }
+.mk-hot { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); }
+.mk-carry { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--pot); }
+
+/* Player rows: the one being scored is unmistakable (surface, ring and a side bar). */
+.prow2 { position: relative; padding: 6px 8px; box-shadow: inset 0 0 0 1px var(--line); }
+.prow2.open { background: var(--sel); box-shadow: inset 0 0 0 2px var(--sel-ring); padding-left: 14px; }
+.prow2.open::before { content: ""; position: absolute; left: 4px; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--sel-ring); }
+.prow2 .sub { color: var(--dim); }
+.prow2.open .sub { color: var(--ink); }
+.prow2 .now { font-weight: 700; }
+.prow2.open .picks button:not(.par):not(.on) { background: var(--s1); }
+
+/* Score marks, as on a paper card: circle under par, square over. Two of each for two or more. */
+.prow2 .sc { width: 52px; height: 52px; font-size: 30px; border-radius: 12px; }
+.sc.birdie, .sc.eagle { border-radius: 50%; }
+.sc.eagle { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--acc); }
+.sc.bogey { border-radius: 3px; box-shadow: inset 0 0 0 2px var(--bogey); }
+.sc.double { border-radius: 3px; box-shadow: inset 0 0 0 2px var(--neg-ink), inset 0 0 0 4px var(--t-neg), inset 0 0 0 6px var(--neg-ink); }
+.prow2.open .sc.eagle { box-shadow: 0 0 0 2px var(--sel), 0 0 0 4px var(--acc); }
+.sc.changed { box-shadow: 0 0 0 3px var(--ink) !important; }
+
+.vgrid td { font-size: 18px; padding: 7px 1px; }
+.vgrid td.u { background: transparent; }
+.vgrid .mk { display: inline-grid; place-items: center; min-width: 1.45em; height: 1.45em; padding: 0 2px; line-height: 1; box-sizing: border-box; }
+.vgrid .mk.m-u1, .vgrid .mk.m-u2 { border: 2px solid currentColor; border-radius: 50%; }
+.vgrid .mk.m-o1, .vgrid .mk.m-o2 { border: 2px solid currentColor; border-radius: 2px; }
+.vgrid .mk.m-u2, .vgrid .mk.m-o2 { outline: 2px solid currentColor; outline-offset: 2px; }
+.holehero .hmeta { white-space: nowrap; }
+.holehero .hmain { min-width: 0; }
+@media (max-width: 359px) {
+  .holehero { padding: 10px 8px; }
+  .holehero .hnav { width: 46px; height: 46px; min-height: 46px; }
+  .holehero .hmain { gap: 10px; }
+  .holehero .hnum { font-size: 54px; }
+}
+.prow2 .sub { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
