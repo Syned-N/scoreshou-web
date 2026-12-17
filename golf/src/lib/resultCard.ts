@@ -12,6 +12,19 @@ const UI = 'Barlow, system-ui, -apple-system, "Segoe UI", sans-serif', NUM = '"B
 
 const money = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + (Math.round(Math.abs(v) * 100) / 100).toLocaleString();
 
+let keeper: Promise<HTMLImageElement | null> | null = null;
+/** The Keeper app icon, loaded once; null if it can't load (the old drawn mark is used then). */
+function keeperIcon() {
+  return (keeper ||= new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = "/icon-512.png"; }));
+}
+
+/** The mark at (x, y), size s: the Keeper icon with rounded corners. */
+async function mark(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  const im = await keeperIcon();
+  if (!im) { shou(ctx, x, y - 4, s / 64); return; }
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, s, s, s * 0.22); ctx.clip(); ctx.drawImage(im, x, y, s, s); ctx.restore();
+}
+
 function shou(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
   const fill = (d: string, c: string) => { ctx.fillStyle = c; ctx.fill(new Path2D(d)); };
@@ -52,7 +65,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   const inner = W - PAD * 2;
 
   // header
-  shou(ctx, PAD - 6, 64, 1.5);
+  await mark(ctx, PAD, 70, 88);
   ctx.fillStyle = C.ink; ctx.font = `700 52px ${UI}`; ctx.fillText("GolfShou", PAD + 104, 140);
   ctx.fillStyle = C.dim; ctx.font = `500 34px ${UI}`; ctx.textAlign = "right"; ctx.fillText(d.date, W - PAD, 136); ctx.textAlign = "left";
 
