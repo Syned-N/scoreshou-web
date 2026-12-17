@@ -15,7 +15,7 @@
 import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } from "../src/engine/scorecard";
 
 /** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
-export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; STAGE?: string }
+export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; SCAN_DAILY_CAP?: string; STAGE?: string }
 const scanKey = (env: Env) => (env.ANTHROPIC_API_KEY || env.anthropic_api_key || "").trim();
 
 class HttpError extends Error { constructor(public status: number, msg: string, public detail?: string) { super(msg); } }
@@ -87,6 +87,7 @@ function ensureSchema(db: D1Database) {
   if (!schemaReady) schemaReady = db.batch(SCHEMA.map((s) => db.prepare(s)))
     // Columns added after launch. "duplicate column" means it's already there.
     .then(() => db.prepare("ALTER TABLE rounds ADD COLUMN start_hole INTEGER NOT NULL DEFAULT 1").run().catch(() => null))
+    .then(() => db.prepare("ALTER TABLE scans ADD COLUMN ip TEXT").run().catch(() => null))
     .catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
@@ -446,6 +447,8 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
   const me = await auth(req, env);
   const r = await roundFor(env, params[0], me);
   needOwner(r, "finish the round");
+  // Finishing again would wipe transfers already marked paid or confirmed. Reopen first (which refuses while any are paid).
+  if (r.status !== "live") fail(409, "This round is already finished. Reopen it first to change the transfers.");
   const { results } = await env.DB.prepare("SELECT id FROM round_players WHERE round_id = ?").bind(r.id).all<{ id: string }>();
   const ids = new Set(results.map((x) => x.id));
   const list: { from: string; to: string; amount: number }[] = Array.isArray(body.transfers) ? body.transfers : [];
@@ -533,7 +536,7 @@ on("GET", "/api/join/:code", async ({ req, env, params }) => {
 on("POST", "/api/join/:code", async ({ req, env, params, body }) => {
   const me = await auth(req, env);
   const code = params[0].trim().toUpperCase();
-  const r = await env.DB.prepare("SELECT id FROM rounds WHERE invite_code = ?").bind(code).first<{ id: string }>() ?? fail(404, "No round with that code");
+  const r = await env.DB.prepare("SELECT id, status FROM rounds WHERE invite_code = ?").bind(code).first<{ id: string; status: string }>() ?? fail(404, "No round with that code");
   if (await env.DB.prepare("SELECT 1 FROM round_players WHERE round_id = ? AND user_id = ?").bind(r.id, me.id).first()) return { id: r.id };
   if (body.player) {
     const res = await env.DB.prepare("UPDATE round_players SET user_id = ?, paynow = COALESCE(paynow, ?) WHERE id = ? AND round_id = ? AND user_id IS NULL")
@@ -541,6 +544,8 @@ on("POST", "/api/join/:code", async ({ req, env, params, body }) => {
     if (!res.meta.changes) fail(409, "That player has already been claimed. Ask the organiser to unlink it if it's you.");
     await bump(env, r.id).run();
   } else {
+    // After the round, people may still claim their own player (to mark transfers paid or received), but nobody new joins.
+    if (r.status !== "live") fail(409, "This round is finished, so new players can't join. If you played, pick your name from the list.");
     const name = body.name ? str(body.name, 40, "Name")! : me.display_name;
     await env.DB.batch([guestRow(env, r.id, { name, handicap: me.handicap ?? 0, flight: 1 }, me.id, me.paynow), bump(env, r.id)]);
   }
@@ -562,30 +567,28 @@ const SCAN_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SCANS_PER_DAY = 20; // per phone account; each scan costs an AI call
 const SCAN_PATH = "/api/scan-card";
 
-// Setup check: which variable names this Worker can see (names only, never values).
+// Is scanning switched on? Says nothing else about the Worker's settings.
 on("GET", "/api/scan-status", async ({ req, env }) => {
   await auth(req, env);
-  const names = Object.keys(env).filter((k) => k !== "DB" && k !== "ASSETS");
-  let api: unknown = null;
-  if (scanKey(env)) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": scanKey(env), "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: env.SCAN_MODEL || "claude-sonnet-5-5", max_tokens: 5, messages: [{ role: "user", content: "Say OK" }] }),
-    }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: { message: String(e) } }) }) as unknown as Response);
-    const b = await r.json().catch(() => ({})) as { error?: { type?: string; message?: string } };
-    api = { status: r.status, ok: r.ok, error: b.error?.type, message: b.error?.message?.slice(0, 200) };
-  }
-  return { switched_on: !!scanKey(env), key_length: scanKey(env).length, variable_names: names, api };
+  return { switched_on: !!scanKey(env) };
 });
 
-/** Counts one reader call against the daily limit. */
-async function useScan(env: Env, userId: string) {
+const SCANS_PER_IP = 40;        // per network per day: a clubhouse Wi-Fi can carry a few groups, a script can't run free
+const SCANS_ALL_DEFAULT = 300; // whole app per day; override with the SCAN_DAILY_CAP variable
+
+/** Counts one reader call against the daily limits. Check and count happen in one statement, so parallel requests can't slip past. */
+async function useScan(env: Env, userId: string, req: Request) {
   if (!scanKey(env)) fail(503, "Scorecard reading isn't switched on yet. Type the card in for now.");
   const since = new Date(Date.now() - 86_400_000).toISOString();
-  const used = await env.DB.prepare("SELECT count(*) AS n FROM scans WHERE user_id = ? AND created_at > ?").bind(userId, since).first<{ n: number }>();
-  if ((used?.n ?? 0) >= SCANS_PER_DAY) fail(429, "That's a lot of scorecards today. Type the card in, or try again tomorrow.");
-  await env.DB.prepare("INSERT INTO scans (id, user_id, created_at) VALUES (?,?,?)").bind(uuid(), userId, now()).run();
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  const cap = Number(env.SCAN_DAILY_CAP) > 0 ? Number(env.SCAN_DAILY_CAP) : SCANS_ALL_DEFAULT;
+  const res = await env.DB.prepare(
+    `INSERT INTO scans (id, user_id, ip, created_at) SELECT ?1, ?2, ?3, ?4
+      WHERE (SELECT count(*) FROM scans WHERE user_id = ?2 AND created_at > ?5) < ?6
+        AND (SELECT count(*) FROM scans WHERE ip = ?3 AND created_at > ?5) < ?7
+        AND (SELECT count(*) FROM scans WHERE created_at > ?5) < ?8`)
+    .bind(uuid(), userId, ip, now(), since, SCANS_PER_DAY, SCANS_PER_IP, cap).run();
+  if (!res.meta.changes) fail(429, "That's a lot of scorecards today. Type the card in, or try again tomorrow.");
 }
 
 /** Sends a photo, PDF or page text to the reader; returns what it read, or null if it found no scorecard. */
@@ -625,7 +628,7 @@ on("POST", SCAN_PATH, async ({ req, env, body }) => {
   const me = await auth(req, env);
   const type = String(body.media_type || ""), data = typeof body.image === "string" ? body.image : "";
   if (!SCAN_TYPES.has(type) || data.length < 1000 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(400, "Send a photo of the scorecard");
-  await useScan(env, me.id);
+  await useScan(env, me.id, req);
   const raw = await readCard(env, { type: "image", source: { type: "base64", media_type: type, data } }, SCORECARD_PROMPT);
   if (!raw) fail(422, "Couldn't read a scorecard in that photo. Lay the card flat in good light with the par and index rows in frame.");
   return normaliseScorecard(raw!);
@@ -648,11 +651,22 @@ function safeUrl(text: unknown): URL | null {
   } catch { return null; }
 }
 
-async function fetchCapped(u: URL): Promise<{ type: string; bytes: Uint8Array; url: URL }> {
-  let res: Response;
-  try {
-    res = await fetch(u.toString(), { redirect: "follow", headers: { "user-agent": "GolfShou scorecard import (+https://golfshou.com)", accept: "text/html,application/pdf,image/*;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(12_000) });
-  } catch { return fail(422, "Couldn't open that link. Check it opens in your browser, or scan the card instead."); }
+const MAX_REDIRECTS = 4;
+
+async function fetchCapped(start: URL): Promise<{ type: string; bytes: Uint8Array; url: URL }> {
+  let res: Response, u = start;
+  // Redirects are followed by hand so every hop passes the same address check as the first.
+  for (let hop = 0; ; hop++) {
+    try {
+      res = await fetch(u.toString(), { redirect: "manual", headers: { "user-agent": "GolfShou scorecard import (+https://golfshou.com)", accept: "text/html,application/pdf,image/*;q=0.9,*/*;q=0.5" }, signal: AbortSignal.timeout(12_000) });
+    } catch { return fail(422, "Couldn't open that link. Check it opens in your browser, or scan the card instead."); }
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!loc) break;
+    if (hop >= MAX_REDIRECTS) fail(422, "That link redirects too many times. Open it in your browser and paste the final address.");
+    const next = safeUrl(new URL(loc, u).toString());
+    if (!next) fail(422, "That link redirects somewhere GolfShou can't open. Scan the card instead.");
+    u = next!;
+  }
   if (!res.ok) fail(422, `The club's site answered ${res.status}. Check the link, or scan the card instead.`);
   const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   const reader = res.body?.getReader();
@@ -666,7 +680,7 @@ async function fetchCapped(u: URL): Promise<{ type: string; bytes: Uint8Array; u
   }
   const bytes = new Uint8Array(size); let o = 0;
   chunks.forEach((c) => { bytes.set(c, o); o += c.length; });
-  return { type, bytes, url: new URL(res.url || u.toString()) };
+  return { type, bytes, url: u };
 }
 
 const b64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
@@ -701,7 +715,7 @@ on("POST", IMPORT_PATH, async ({ req, env, body }) => {
   const me = await auth(req, env);
   const u = safeUrl(body.url);
   if (!u) fail(400, "Paste the full link to the club's scorecard page, starting with https://");
-  await useScan(env, me.id);
+  await useScan(env, me.id, req);
   const first = await fetchCapped(u!);
   const prompt = `${SCORECARD_PROMPT} This scorecard came from ${first.url.hostname}.`;
   let raw: RawCard | null = null;

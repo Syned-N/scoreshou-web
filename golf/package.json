@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "worker:dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "build:staging": "tsc --noEmit && vite build --mode staging",
+    "build:staging": "npm run typecheck && vite build --mode staging",
     "dev:staging": "vite build --mode staging && wrangler dev --env staging",
     "deploy:staging": "npm run build:staging && wrangler deploy --env staging"
   },

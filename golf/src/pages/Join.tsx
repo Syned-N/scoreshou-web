@@ -56,11 +56,18 @@ export default function Join() {
                 ))}
               </div>
             )}
+            {pv.status !== "live" ? (
+              <div className="card stack">
+                <b>This round is finished</b>
+                <p className="muted">{pv.open_slots.length ? "If you played, pick your name above so you can mark transfers paid or received. New players can't join a finished round." : "Everyone in it is already signed in. New players can't join a finished round."}</p>
+              </div>
+            ) : (
             <div className="card stack">
               <label className="lbl" htmlFor="myname">{pv.open_slots.length ? "Not listed? Your name" : "Your name"}</label>
               <input id="myname" value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} placeholder="Name your group knows you by" />
               <button className={pv.open_slots.length ? "" : "primary"} disabled={busy || !myName.trim()} onClick={() => join(null)}>Join as {myName.trim() || "new player"}</button>
             </div>
+            )}
           </div>
         )}
       </div>

@@ -55,5 +55,6 @@ New round → **Scan the scorecard** sends a shrunk photo to `POST /api/scan-car
 
 - Needs the Worker secret `ANTHROPIC_API_KEY` (Cloudflare dashboard → Workers → golfshou → Settings → Variables and Secrets → Add → type Secret). Without it the button says scan isn't switched on.
 - Optional variable `SCAN_MODEL` (default `claude-sonnet-5-5`).
-- Limit: 20 scans per account per 24 hours (table `scans`).
+- Limits per 24 hours (table `scans`): 20 per account, 40 per network (IP), and 300 across the whole app. Change the app-wide cap with the variable `SCAN_DAILY_CAP`. Scans and club-site imports both count.
+- Club-site imports follow at most 4 redirects, and every hop must pass the same address check as the link itself.
 - Local testing: put `ANTHROPIC_API_KEY=...` in `golf/.dev.vars` (git-ignored).
