@@ -547,3 +547,13 @@ details.more > .stack { padding: 6px 0 4px; }
 .prow .pstat.acct { background: var(--t-go); color: var(--pos); }
 .prow .pstat.guest { background: var(--s2); color: var(--dim); }
 .prow.edit .g-err { color: var(--neg); font-size: var(--fs-small); font-weight: 600; }
+
+/* Play again (Batch 6) */
+.review { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.revrow { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); min-height: 48px; cursor: pointer; }
+.revrow:first-of-type { border-top: 0; }
+.revrow input[type=checkbox] { appearance: auto; -webkit-appearance: checkbox; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; box-shadow: none; flex: none; margin: 1px 0 0; accent-color: var(--go); }
+.revrow > span { flex: 1 1 auto; }
+.revrow .revlabel { display: block; overflow-wrap: anywhere; }
+.revrow .revcheck { display: block; margin-top: 4px; color: var(--pot); font-weight: 600; }
+.revrow.revflag .revlabel { font-weight: 600; }

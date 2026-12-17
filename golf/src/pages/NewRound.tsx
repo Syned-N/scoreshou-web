@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { BLANK, PRESETS, siValid } from "../lib/courses";
@@ -44,6 +45,40 @@ export default function NewRound() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [webOpen, setWebOpen] = useState(false);
   const [webUrl, setWebUrl] = useState("");
+  const [params] = useSearchParams();
+  const againId = params.get("again");
+  const [again, setAgain] = useState<{ round: Round; games: number; live: Round | null; changed: boolean } | null>(null);
+  const [againState, setAgainState] = useState<"off" | "loading" | "ready" | "failed">(againId ? "loading" : "off");
+
+  // Play again: bring the last round's course, tees, starting hole and players across for checking.
+  // Scores, payments, settlement and the old round's ids are never copied; the date stays today.
+  useEffect(() => {
+    if (!againId || !profile) return;
+    let live = true;
+    (async () => {
+      try {
+        const [old, mine] = await Promise.all([
+          api<{ round: Round; players: RoundPlayer[]; games: GameDb[] }>("GET", `/rounds/${againId}`),
+          api<Round[]>("GET", "/rounds").catch(() => [] as Round[]),
+        ]);
+        const libHits = await api<LibCourse[]>("GET", `/courses?q=${encodeURIComponent(old.round.course_name)}`).catch(() => [] as LibCourse[]);
+        if (!live) return;
+        const r = old.round, par = r.par.map(Number), si = r.si.map(Number);
+        const same = libHits.find((c) => c.name.toLowerCase() === r.course_name.toLowerCase() && c.par.map(Number).join() === par.join() && c.si.map(Number).join() === si.join());
+        pickCourse(draftFrom({ name: r.course_name, par, si, tees: same?.tees ?? [] }, "manual", same?.id ?? null));
+        setTee(r.tee_name || ""); setCr(r.course_rating == null ? "" : String(r.course_rating)); setSlope(r.slope == null ? "" : String(r.slope));
+        setStart(r.start_hole === 10 ? 10 : 1);
+        const me = old.players.find((p) => p.user_id === profile.id) || old.players.find((p) => p.name.trim().toLowerCase() === profile.display_name.trim().toLowerCase());
+        if (me) setMyFlight(Number(me.flight) || 1);
+        const rows = old.players.filter((p) => p !== me).map((p) => ({ ...blankGuest(String(p.flight || 1)), name: p.name, hcp: String(Number(p.handicap)), user_id: p.user_id }));
+        setGuests(rows.length ? [...rows, blankGuest(rows[rows.length - 1].flight)] : [blankGuest()]);
+        const changed = !!me && profile.handicap != null && Number(me.handicap) !== Number(profile.handicap);
+        setAgain({ round: r, games: old.games.length, live: mine.find((x) => x.status === "live") ?? null, changed });
+        setAgainState("ready"); setStep(2);
+      } catch (e) { if (live) { setAgainState("failed"); toast(errMsg(e)); } }
+    })();
+    return () => { live = false; };
+  }, [againId, profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Shared course library, most-played first.
   useEffect(() => {
@@ -120,7 +155,7 @@ export default function NewRound() {
         my_flight: myFlight, guests: list, start_hole: start,
       });
       toast("Round created. The invite link is on the Players tab.");
-      nav(`/r/${r.id}?tab=games&add=1`, { replace: true });
+      nav(`/r/${r.id}?tab=games&add=1${again ? `&from=${again.round.id}` : ""}`, { replace: true });
     } catch (e) { toast(errMsg(e)); } finally { setBusy(false); }
   }
 
@@ -143,7 +178,10 @@ export default function NewRound() {
           <div className={step === 2 ? "on" : ""}>2 Players</div>
           <div>3 Games</div>
         </div>
-        {step === 1 ? (
+        {againState === "loading" && <div className="card muted">Bringing across last round's course and players…</div>}
+        {againState === "failed" && <div className="notice">Couldn't open that round, so nothing was filled in. Set the round up below.</div>}
+        {again && <AgainNote a={again} hcp={profile?.handicap ?? null} />}
+        {againState === "loading" ? null : step === 1 ? (
           <>
             <h1 className="pagetitle">Where are you playing?</h1>
         {!course ? (
@@ -286,5 +324,25 @@ export default function NewRound() {
         )}
       </div>
     </>
+  );
+}
+
+function AgainNote({ a, hcp }: { a: { round: Round; games: number; live: Round | null; changed: boolean }; hcp: number | null }) {
+  const when = new Date(a.round.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return (
+    <div className="stack-s">
+      {a.live && (
+        <div className="notice stack-s" role="status">
+          <span><b>{a.live.name}</b> is still live. Setting this one up doesn't change it.</span>
+          <Link to={`/r/${a.live.id}?tab=score`} className="b">Continue scoring that round</Link>
+        </div>
+      )}
+      <div className="card stack-s again">
+        <b>Playing again from {a.round.name}, {when}</b>
+        <span className="small muted">Course, tees, starting hole and players are filled in from that round. Check them, and each handicap, before you go on. Today's date is set. No scores, payments or results come across.</span>
+        {a.changed && <span className="small">Your handicap is now {hcp}. This round uses it.</span>}
+        <span className="small muted">{a.games ? `You'll review its ${a.games} game${a.games === 1 ? "" : "s"} next, before any are added.` : "That round had no games. You'll pick games next."}</span>
+      </div>
+    </div>
   );
 }
