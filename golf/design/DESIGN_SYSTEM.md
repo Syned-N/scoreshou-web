@@ -2,7 +2,7 @@
 
 ## Reference and scope
 
-Use `scenic_pick_1148.png` for the warm light, open landscape, grass and grounded character. The written rules below take precedence. Ignore the reference lettering and extra tagline. The older eight-panel composite has insufficient resolution for detailed style decisions.
+Use the central phone in [scenic_reference.png](https://github.com/Syned-N/scoreshou-web/blob/0125ad4/golf/design/scenic_reference.png) for the warm light, open landscape, grass and grounded character. The written rules below take precedence. Ignore the reference lettering and extra tagline. The Light and Night backgrounds are original scenic illustrations in `public/scenes/welcome-{day,night}.webp`. Keep text, characters and controls in the app layer.
 
 ## Type and colour
 

@@ -641,7 +641,20 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 .wm-sm { padding: 6px 18px 10px; background: var(--jade); border-radius: 14px; }
 .wm-sm .wm-name { font-size: 24px; }
 .wm-md .wm-name, .wm-lg .wm-name { font-size: min(20.77vw, 81px); line-height: .95; }
-.wm-tag { font: 600 18px/24px var(--ui); letter-spacing: .04em; color: var(--porcelain); }
+.wm-tag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 17px/24px var(--ui);
+  letter-spacing: .08em;
+  color: var(--porcelain);
+}
+.wm-tag::before, .wm-tag::after {
+  content: "";
+  width: min(9vw, 36px);
+  height: 1px;
+  background: var(--gold);
+}
 .wm-md .wm-tag { font-size: 16px; }
 .wordmark .pin { transform: translateX(10%); }
 
@@ -785,18 +798,12 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 }
 .login .scene, .home-landscape .scene {
   position: absolute;
-  background-color: var(--jade);
-  filter: saturate(1.1) contrast(1.05);
-  background-repeat: no-repeat;
+  background: var(--jade) url("/scenes/welcome-day.webp") center 48% / cover no-repeat;
 }
-.login .scene::before, .home-landscape .scene::before { opacity: 0; }
-:root[data-theme="light"] :is(.login, .home-landscape) .scene {
-  filter: sepia(.34) saturate(1.26) contrast(1.06);
+:root[data-theme="night"] :is(.login, .home-landscape) .scene {
+  background-image: url("/scenes/welcome-night.webp");
 }
-:root[data-theme="light"] .login .scene {
-  background-size: auto max(113%, 151vw);
-  background-position: 24% top;
-}
+.login .scene::before, .home-landscape .scene::before { display: none; }
 :is(.login, .home-landscape) .wordmark {
   text-shadow: 0 1px 4px var(--jade);
   -webkit-text-stroke: 2px var(--jade);
@@ -835,16 +842,29 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   position: absolute;
   z-index: -1;
   inset: 72% 8% 18%;
+  transform: rotate(-3deg);
   border-radius: 50%;
   background: rgba(16, 40, 24, .65);
   filter: blur(6px);
 }
-.home-landscape .keeper::before { inset: 74% 4% 15%; filter: blur(4px); }
+/* Broad ambient shade and a short contact shadow beneath paws and ball. */
+.home-landscape .keeper::before { inset: 72% 4% 16%; filter: blur(4px); transform: rotate(4deg); }
+.login-hero .keeper::after, .home-landscape .keeper::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 75% 15% 21% 30%;
+  border-radius: 50%;
+  transform: rotate(-5deg);
+  background: rgba(13, 28, 17, .82);
+  filter: blur(3px);
+}
+.home-landscape .keeper::after { inset: 79% 12% 16% 25%; transform: rotate(5deg); }
 .login-hero img, .home-landscape .keeper img { width: 100%; height: 100%; }
 .login .page {
   width: 100%;
-  padding: 0 24px calc(8px + env(safe-area-inset-bottom));
-  gap: 8px;
+  padding: 0 24px calc(4px + env(safe-area-inset-bottom));
+  gap: 4px;
   color: var(--ink);
 }
 .welcome-form { gap: 16px; }
@@ -858,18 +878,24 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   min-height: 52px;
   cursor: text;
 }
-.name-entry svg { flex: none; width: 28px; height: 28px; color: var(--gold); }
+.name-entry svg {
+  flex: none;
+  width: 41px;
+  height: 28px;
+  padding-right: 12px;
+  border-right: 1px solid var(--gold);
+  color: var(--gold);
+}
 .name-entry input {
   min-width: 0;
-  margin: 0 0 0 12px;
-  font-size: 17px;
+  margin: 0;
+  font-size: 16px;
   font-weight: 600;
   padding: 0 12px;
   min-height: 48px;
   color: inherit;
   background: transparent;
   border: 0;
-
   border-radius: 0;
   box-shadow: none;
 }
@@ -886,14 +912,14 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   background: var(--s1);
   color: var(--ink);
 }
-.welcome-form .primary { min-height: 60px; font: 700 24px/28px var(--ui); letter-spacing: -.035em; }
+.welcome-form .primary { min-height: 58px; font: 700 24px/28px var(--ui); letter-spacing: -.035em; }
 .welcome-form .primary:disabled { opacity: 1; }
 .login .fine, .welcome-form > b {
   color: var(--porcelain);
   text-align: center;
   text-shadow: 0 1px 2px var(--jade), 0 0 4px var(--jade);
 }
-.login .fine { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; font: 500 11px/14px var(--ui); margin: 0; text-wrap: balance; }
+.login .fine { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; font: 500 11px/12px var(--ui); margin: 0; text-wrap: balance; }
 
 .welcome-form .err { background: var(--s1); padding: 8px; border-radius: 10px; }
 /* Home uses a shorter scene to keep both round actions above the tabs. */
@@ -901,10 +927,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   padding: calc(16px + env(safe-area-inset-top)) 16px 16px;
   overflow: hidden;
 }
-.home-landscape .scene { background-position: center 12%; }
-:root[data-theme="night"] .home-landscape .scene { background-position: center 20%; }
-:root[data-theme="night"] :is(.login, .home-landscape) .scene::before { opacity: .12; }
-:root[data-theme="night"] .login .scene { background-size: auto max(134%, 254vw); background-position: 12% top; }
+/* Crop the same hill at paw level in the shorter Home header. */
+.home-landscape .scene { background-position: center 48%; }
 .profile-link {
   position: absolute;
   top: calc(12px + env(safe-area-inset-top));
@@ -921,7 +945,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   text-shadow: 0 1px 2px var(--jade), 0 0 4px var(--jade);
 }
 .profile-link svg { flex: none; }
-.profile-link span { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; }
+:root[data-theme="light"] .profile-link { color: var(--jade); text-shadow: 0 1px 3px var(--porcelain); }
+:root[data-theme="night"] .profile-link span { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; }
 .profile-link svg:first-child { width: 32px; height: 32px; background: var(--gold); border-radius: 50%; padding: 5px; color: var(--jade); fill: currentColor; }
 .home-landscape .keeper {
   --pose-size: clamp(124px, 100svh - 516px - env(safe-area-inset-bottom) - env(safe-area-inset-top), var(--keeper-size));
@@ -974,7 +999,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   .home-landscape { padding-top: env(safe-area-inset-top); }
   .home-landscape .wm-name { font-size: min(18vw, 68px); }
   .home-landscape .keeper { --pose-size: clamp(124px, 100svh - 508px, 192px); }
-  :root[data-theme] .home-landscape .scene { background-position: center 32%; }
+  .home-landscape .scene { background-position: center 55%; }
   .home-sheet { gap: 8px; }
   .rounds-title { margin-bottom: -8px; }
   .home-actions { gap: 8px; }
