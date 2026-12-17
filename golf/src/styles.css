@@ -505,3 +505,14 @@ details.more > .stack { padding: 6px 0 4px; }
 .tbl .tr.sixrow { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
 .tbl .tr.sixrow > span.min0 { display: flex; flex-direction: column; }
 .tbl .tr.srow { grid-template-columns: minmax(0, 1fr) 64px 84px; }
+
+/* ---- Add players: one line per player, Name | Hcp | Flight | remove ---- */
+.guests { display: flex; flex-direction: column; gap: 8px; }
+.guests .g-head, .guests .guest { display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px 44px; gap: 6px; align-items: center; }
+.guests .g-head span { font-size: var(--fs-tiny); font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+.guests .guest input { width: 100%; min-width: 0; padding-left: 10px; padding-right: 8px; }
+.guests .guest input[inputmode] { text-align: center; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.guests .g-del { width: 44px; min-height: 44px; height: 44px; padding: 0; font-size: 24px; }
+.guests .g-err { grid-column: 1 / -1; color: var(--neg); font-size: var(--fs-small); font-weight: 600; }
+.g-add { align-self: flex-start; }
+@media (max-width: 359px) { .guests .g-head, .guests .guest { grid-template-columns: minmax(0, 1fr) 54px 46px 40px; gap: 4px; } .guests .g-del { width: 40px; } }

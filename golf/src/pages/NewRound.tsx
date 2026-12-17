@@ -7,14 +7,7 @@ import { TopBar } from "../App";
 import { estimateSi, type ScannedCourse, type TeeInfo } from "../engine/scorecard";
 import { shrinkPhoto } from "../lib/photo";
 
-interface Guest { name: string; handicap: number; flight: number }
-
-export function parseGuests(text: string): Guest[] {
-  return text.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [n, h, f] = l.split(/\s*[,\t]\s*/);
-    return { name: (n || "").slice(0, 40), handicap: isNaN(Number(h)) ? 0 : Number(h || 0), flight: Math.max(1, Math.min(20, parseInt(f) || 1)) };
-  }).filter((g) => g.name);
-}
+import GuestFields, { blankGuest, toGuests, guestsInvalid, type GuestRow } from "../lib/GuestFields";
 
 interface LibCourse { id: string; name: string; par: number[]; si: number[]; holes: number; tees: TeeInfo[]; source: string; uses: number }
 type Source = "scan" | "manual" | "web";
@@ -44,7 +37,7 @@ export default function NewRound() {
   const [tee, setTee] = useState("");
   const [cr, setCr] = useState("");
   const [slope, setSlope] = useState("");
-  const [guests, setGuests] = useState("");
+  const [guests, setGuests] = useState<GuestRow[]>(() => [blankGuest()]);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [scanning, setScanning] = useState(false);
@@ -111,9 +104,9 @@ export default function NewRound() {
     setPhoto((old) => { if (old) URL.revokeObjectURL(old); return null; });
   }
 
-  const list = useMemo(() => parseGuests(guests), [guests]);
+  const list = useMemo(() => toGuests(guests), [guests]);
   const courseOk = !!course && !!course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
-  const ok = name.trim() && courseOk;
+  const ok = name.trim() && courseOk && !guestsInvalid(guests);
 
   async function create() {
     if (!profile || !ok || !course) return;
@@ -270,8 +263,8 @@ export default function NewRound() {
             <span><b>{profile?.display_name || "You"}</b> <span className="muted small">hcp {profile?.handicap ?? "not set"}</span></span>
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
-          <label className="lbl" htmlFor="guests">Everyone else · name, handicap, flight</label>
-          <textarea id="guests" rows={6} value={guests} onChange={(e) => setGuests(e.target.value)} placeholder={"Wei, 18, 1\nJason, 9, 2\nMarcus, 22, 2"} />
+          <b>Everyone else</b>
+          <GuestFields rows={guests} onChange={setGuests} />
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 
