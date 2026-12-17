@@ -844,9 +844,9 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 :root[data-theme="night"] .home-landscape .wm-md::before {
   opacity: 1;
   background: linear-gradient(to top,
-    transparent, rgb(var(--sky-blue) / .042) 24px,
-    rgb(var(--sky-blue) / .15) 48px, rgb(var(--sky-blue) / .298) 72px,
-    rgb(var(--sky-blue) / .448) 96px, rgb(var(--sky-blue) / .58) 120px);
+    rgb(var(--sky-blue) / 0), rgb(var(--sky-blue) / .05598) 24px,
+    rgb(var(--sky-blue) / .200595) 48px, rgb(var(--sky-blue) / .399635) 72px,
+    rgb(var(--sky-blue) / .60023) 96px, rgb(var(--sky-blue) / .7775) 120px);
 }
 /* Clip the italic f just below the baseline. */
 :is(.wm-lg, .wm-md) .wm-name { height: .81em; }
