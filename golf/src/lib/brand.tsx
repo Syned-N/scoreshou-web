@@ -37,9 +37,14 @@ export function Pin({ size = 22 }: { size?: number }) {
 export function Wordmark({ size = "md", tagline = false }: { size?: "sm" | "md" | "lg"; tagline?: boolean }) {
   return (
     <span className={`wordmark wm-${size}`}>
-      <Pin size={size === "lg" ? 40 : size === "md" ? 34 : 20} />
+      {tagline ? (
+        <svg className="summit" viewBox="0 0 100 54" aria-hidden="true">
+          <path d="M50 4 C65 0 74 15 91 13 C72 25 63 17 50 21Z" fill="currentColor" />
+          <path d="M50 3V46 M3 51L31 40L50 46L69 40L97 51" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        </svg>
+      ) : <Pin size={20} />}
       <span className="wm-name">
-        {tagline && <span className="wm-halo" aria-hidden="true" />}
         <span>GolfShou</span>
       </span>
       {tagline && <span className="wm-tag">MORE THAN A SCORE.</span>}
