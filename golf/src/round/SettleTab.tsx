@@ -7,6 +7,7 @@ import { prizeLine } from "./GamesTab";
 import { drawResultCard } from "../lib/resultCard";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
 import Avatar from "../lib/Avatar";
+import GameTag from "../lib/GameTag";
 
 const money = (v: number) => "$" + (Math.round(v * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
 
@@ -50,7 +51,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
       if (live && basis === "dec" && !f.decided) return;
       if (f.to === d.meId) v += f.amount; if (f.from === d.meId) v -= f.amount;
     });
-    return { id: g.id, label: gameLabel(g, d.nameOf), v: Math.round(v * 100) / 100 };
+    return { id: g.id, g, label: gameLabel(g, d.nameOf), v: Math.round(v * 100) / 100 };
   }).filter((x) => x.v !== 0) : [];
   const prizes = d.games.filter((g) => g.config.prize);
 
@@ -110,7 +111,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
         <div className="card">
           <h2>Your result, game by game</h2>
           {byGame.map((x) => (
-            <div className="linerow" key={x.id}><span className="min0 ellipsis">{x.label}</span><span className={`v ${x.v > 0 ? "pos" : "neg"}`}>{signed(x.v)}</span></div>
+            <div className="linerow" key={x.id}><span className="glabel"><GameTag g={x.g} size="icon" /><span className="min0 ellipsis">{x.label}</span></span><span className={`v ${x.v > 0 ? "pos" : "neg"}`}>{signed(x.v)}</span></div>
           ))}
         </div>
       )}
