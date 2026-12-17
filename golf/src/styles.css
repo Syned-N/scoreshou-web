@@ -516,3 +516,16 @@ details.more > .stack { padding: 6px 0 4px; }
 .guests .g-err { grid-column: 1 / -1; color: var(--neg); font-size: var(--fs-small); font-weight: 600; }
 .g-add { align-self: flex-start; }
 @media (max-width: 359px) { .guests .g-head, .guests .guest { grid-template-columns: minmax(0, 1fr) 54px 46px 40px; gap: 4px; } .guests .g-del { width: 40px; } }
+
+/* ---- Sign in with Google / Apple / Facebook ---- */
+.social { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.social .gbtn { display: flex; justify-content: center; min-height: 44px; }
+.sbtn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; border-radius: var(--r-pill); font-weight: 600; font-size: 16px; }
+.sbtn svg { width: 20px; height: 20px; }
+.sbtn.apple { background: #000; color: #fff; }
+:root[data-theme="night"] .sbtn.apple { background: #fff; color: #000; }
+.sbtn.facebook { background: #0866FF; color: #fff; }
+.orline { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: var(--fs-small); }
+.orline::before, .orline::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.idrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.ig { display: flex; align-items: center; justify-content: center; gap: 8px; } .ig svg { width: 20px; height: 20px; }

@@ -4,7 +4,7 @@ import type { RoundData } from "./RoundPage";
 import { api, errMsg } from "../lib/api";
 import { gameFlows, gameLabel, minimiseTransfers, netBalances, settleRound, type Flow, type Transfer } from "../engine";
 import { prizeLine } from "./GamesTab";
-import { drawResultCard } from "../lib/resultCard";
+import { drawResultCard, drawStoryCard } from "../lib/resultCard";
 import { parsePayNow, payNowPayload } from "../engine/paynow";
 import Avatar from "../lib/Avatar";
 import GameTag from "../lib/GameTag";
@@ -60,21 +60,21 @@ export default function SettleTab({ d }: { d: RoundData }) {
     ...prizes.map((g) => prizeLine(g, d)), "", "golfshou.com"].join("\n");
 
   /** Sends the result card as a picture; saves it to the phone where sharing a picture isn't possible. */
-  async function share() {
+  async function share(story = false) {
     setSharing(true);
     try {
-      const blob = await drawResultCard({
+      const blob = await (story ? drawStoryCard : drawResultCard)({
         round: d.round!.name, course: d.round!.course_name, players: d.players.length, final: !live,
         date: new Date(d.round!.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
         rows: rows.map((p) => ({ name: p.name, net: netOf(p.id) })),
         notes: prizes.map((g) => prizeLine(g, d)).filter(Boolean),
       });
-      const file = new File([blob], "golfshou-result.png", { type: "image/png" });
+      const file = new File([blob], story ? "golfshou-story.png" : "golfshou-result.png", { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
       const url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url; a.download = file.name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      d.toast("Picture saved. Send it to your group chat.");
+      d.toast(story ? "Picture saved. In Instagram, tap + then Story and pick it." : "Picture saved. Send it to your group chat.");
     } catch (e) {
       if ((e as Error)?.name !== "AbortError") d.toast(errMsg(e));
     } finally { setSharing(false); }
@@ -150,9 +150,13 @@ export default function SettleTab({ d }: { d: RoundData }) {
       )}
 
       <div className="row gap">
-        <button className="solid grow" disabled={sharing} onClick={share}>{sharing ? "Making the picture…" : "Share the result card"}</button>
+        <button className="solid grow" disabled={sharing} onClick={() => share()}>{sharing ? "Making the picture…" : "Share the result card"}</button>
         <button className="ghost" onClick={copyText}>Copy as text</button>
       </div>
+      <button className="ghost ig" disabled={sharing} onClick={() => share(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>
+        Share to Instagram Story</button>
+      <span className="small muted">Opens your phone's share menu with a Story-sized picture. Pick Instagram, then Story. No Instagram login needed.</span>
 
       {live && d.isOwner && (
         <div className="card stack">

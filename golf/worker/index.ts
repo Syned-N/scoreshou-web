@@ -15,9 +15,16 @@
 import { SCORECARD_PROMPT, SCORECARD_TOOL, normaliseScorecard, type RawCard } from "../src/engine/scorecard";
 
 /** ANTHROPIC_API_KEY is a Worker secret. Without it, scorecard scan says it isn't switched on. SCAN_MODEL overrides the model. */
+import { verifyIdToken, verifyFacebook, AuthError, GOOGLE, APPLE, type Fetcher as UrlGet, type Identity } from "./oidc";
 import { netMismatch, settleRound, type Course, type GameRow, type PlayerLite, type Scores } from "../src/engine";
 
-export interface Env { DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; SCAN_DAILY_CAP?: string; STAGE?: string }
+export interface Env {
+  DB: D1Database; ASSETS: Fetcher; ANTHROPIC_API_KEY?: string; anthropic_api_key?: string; SCAN_MODEL?: string; SCAN_DAILY_CAP?: string; STAGE?: string;
+  // Sign-in providers. Each one is off until its id (and, for Facebook, its secret) is set.
+  GOOGLE_CLIENT_ID?: string; APPLE_SERVICES_ID?: string; FACEBOOK_APP_ID?: string; FACEBOOK_APP_SECRET?: string;
+  // Local testing only: a JSON key set used in place of Google's and Apple's, honoured only on localhost.
+  DEV_JWKS_JSON?: string;
+}
 const scanKey = (env: Env) => (env.ANTHROPIC_API_KEY || env.anthropic_api_key || "").trim();
 
 class HttpError extends Error { constructor(public status: number, msg: string, public detail?: string) { super(msg); } }
@@ -82,6 +89,11 @@ const SCHEMA = [
   // Outcome of games played for something other than money (lunch and the like), saved when a round is finished.
   `CREATE TABLE IF NOT EXISTS prizes (id TEXT PRIMARY KEY, round_id TEXT NOT NULL, prize TEXT NOT NULL, buyers TEXT NOT NULL DEFAULT '[]', winners TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS prizes_round ON prizes (round_id)`,
+  // Google / Apple / Facebook accounts linked to a GolfShou player. Only the provider's account id is kept.
+  `CREATE TABLE IF NOT EXISTS identities (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (provider, subject))`,
+  `CREATE INDEX IF NOT EXISTS identities_user ON identities (user_id)`,
+  // One-time numbers sent with each Google / Apple sign-in, so a captured token can't be replayed.
+  `CREATE TABLE IF NOT EXISTS auth_nonces (nonce_hash TEXT PRIMARY KEY, expires_at TEXT NOT NULL)`,
 ];
 
 let schemaReady: Promise<unknown> | null = null;
@@ -228,6 +240,93 @@ on("POST", "/api/install-claim", async ({ env, body }) => {
   const profile = await env.DB.prepare("SELECT id, display_name, handicap, paynow FROM users WHERE id = ?").bind(row!.user_id).first<User>();
   return { token, profile };
 });
+// --- sign in with Google, Apple or Facebook (each off until configured)
+const PROVIDER_NAME: Record<string, string> = { google: "Google", apple: "Apple", facebook: "Facebook" };
+const providers = (env: Env) => ({
+  google: env.GOOGLE_CLIENT_ID?.trim() || null,
+  apple: env.APPLE_SERVICES_ID?.trim() || null,
+  facebook: env.FACEBOOK_APP_ID?.trim() && env.FACEBOOK_APP_SECRET?.trim() ? env.FACEBOOK_APP_ID.trim() : null,
+});
+on("GET", "/api/auth/config", async ({ env }) => providers(env));
+
+on("POST", "/api/auth/nonce", async ({ env }) => {
+  const nonce = randomString(32, TOKEN_ALPHA);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM auth_nonces WHERE expires_at < ?").bind(now()),
+    env.DB.prepare("INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (?,?)").bind(await sha256(nonce), new Date(Date.now() + 10 * 60_000).toISOString()),
+  ]);
+  return { nonce };
+});
+
+/** Uses up a nonce. Apple may hand back the nonce as sent or as its SHA-256; either matches what we stored. */
+async function takeNonce(env: Env, n: string): Promise<boolean> {
+  for (const h of [await sha256(n), n]) {
+    const r = await env.DB.prepare("DELETE FROM auth_nonces WHERE nonce_hash = ? AND expires_at >= ?").bind(h, now()).run();
+    if (r.meta.changes) return true;
+  }
+  return false;
+}
+
+async function optionalUser(req: Request, env: Env): Promise<User | null> {
+  return (req.headers.get("authorization") || "").startsWith("Bearer ") ? auth(req, env) : null;
+}
+
+on("POST", "/api/auth/:provider", async ({ req, env, params, body, url }) => {
+  const provider = params[0];
+  const cfg = providers(env);
+  if (!(provider in PROVIDER_NAME)) fail(404, "Unknown sign-in");
+  const appId = cfg[provider as keyof typeof cfg];
+  if (!appId) fail(404, `${PROVIDER_NAME[provider]} sign-in isn't switched on yet`);
+  const devKeys = env.DEV_JWKS_JSON && (url.hostname === "localhost" || url.hostname === "127.0.0.1") ? env.DEV_JWKS_JSON : null;
+  const get: UrlGet = devKeys ? async () => new Response(devKeys) : (u) => fetch(u);
+  let id: Identity;
+  try {
+    if (provider === "facebook") id = await verifyFacebook(String(body?.access_token || ""), appId!, env.FACEBOOK_APP_SECRET!.trim(), (u) => fetch(u));
+    else {
+      const c = await verifyIdToken(String(body?.id_token || ""), { ...(provider === "google" ? GOOGLE : APPLE), audience: appId!, nonceHash: (n) => takeNonce(env, n) }, get);
+      // Apple sends the person's name only the very first time, beside the token rather than in it.
+      id = { sub: c.sub, name: (typeof c.name === "string" && c.name) || (typeof body?.name === "string" && body.name.trim()) || null };
+    }
+  } catch (e) {
+    if (e instanceof AuthError) fail(401, e.message);
+    throw e;
+  }
+  const me = await optionalUser(req, env);
+  const row = await env.DB.prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?").bind(provider, id.sub).first<{ user_id: string }>();
+  const pname = PROVIDER_NAME[provider];
+  if (me) {
+    // Signed in on this phone already: link the provider account to this player.
+    if (row && row.user_id !== me.id) fail(409, `That ${pname} account already signs in to a different GolfShou player. Sign out and use it there, or unlink it from that player first.`);
+    if (!row) await env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?,?,?,?)").bind(provider, id.sub, me.id, now()).run();
+    return { linked: provider, profile: me };
+  }
+  // New phone: sign in as the linked player, or start a new player with this account.
+  const token = randomString(40, TOKEN_ALPHA);
+  if (row) {
+    await env.DB.prepare("INSERT INTO devices (token_hash, user_id, created_at) VALUES (?,?,?)").bind(await sha256(token), row.user_id, now()).run();
+    const profile = await env.DB.prepare("SELECT id, display_name, handicap, paynow FROM users WHERE id = ?").bind(row.user_id).first<User>();
+    return { token, profile, created: false };
+  }
+  const user = { id: uuid(), display_name: (id.name || "Golfer").slice(0, 40), handicap: null, paynow: null };
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id, token_hash, display_name, handicap, paynow, created_at) VALUES (?,?,?,?,?,?)")
+      .bind(user.id, await sha256(token), user.display_name, null, null, now()),
+    env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?,?,?,?)").bind(provider, id.sub, user.id, now()),
+  ]);
+  return { token, profile: user, created: true };
+});
+
+on("GET", "/api/auth/identities", async ({ req, env }) => {
+  const me = await auth(req, env);
+  const { results } = await env.DB.prepare("SELECT provider, created_at FROM identities WHERE user_id = ? ORDER BY created_at").bind(me.id).all();
+  return results;
+});
+on("DELETE", "/api/auth/identities/:provider", async ({ req, env, params }) => {
+  const me = await auth(req, env);
+  await env.DB.prepare("DELETE FROM identities WHERE user_id = ? AND provider = ?").bind(me.id, params[0]).run();
+  return { ok: true };
+});
+
 on("PATCH", "/api/me", async ({ req, env, body }) => {
   const me = await auth(req, env);
   const name = body.display_name !== undefined ? str(body.display_name, 40, "Name")! : me.display_name;

@@ -108,3 +108,21 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   o.fillStyle = C.mint; o.font = `600 36px ${UI}`; o.textAlign = "center"; o.fillText("golfshou.com", W / 2, h2 - 60);
   return new Promise((ok, bad) => out.toBlob((b) => (b ? ok(b) : bad(new Error("Couldn't make the picture."))), "image/png"));
 }
+
+/** The same result, framed for an Instagram Story (1080 × 1920): the card centred on GolfShou green. */
+export async function drawStoryCard(d: CardData): Promise<Blob> {
+  const card = await createImageBitmap(await drawResultCard(d));
+  const SW = 1080, SH = 1920, M = 60;
+  const cv = document.createElement("canvas"); cv.width = SW; cv.height = SH;
+  const ctx = cv.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, SH); g.addColorStop(0, "#10382B"); g.addColorStop(1, "#0A281F");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, SW, SH);
+  // Leave the top and bottom clear for Instagram's own buttons.
+  const w = SW - M * 2, h = Math.round(card.height * (w / card.width));
+  const y = Math.max(250, Math.round((SH - h) / 2));
+  ctx.save(); ctx.beginPath(); ctx.roundRect(M, y, w, h, 44); ctx.clip();
+  ctx.drawImage(card, M, y, w, h); ctx.restore();
+  ctx.fillStyle = "#CFE3D7"; ctx.font = `600 40px ${UI}`; ctx.textAlign = "center";
+  ctx.fillText(d.final ? "Final result" : "Result so far", SW / 2, y - 44);
+  return new Promise((ok, bad) => cv.toBlob((b) => (b ? ok(b) : bad(new Error("Couldn't make the picture."))), "image/png"));
+}
