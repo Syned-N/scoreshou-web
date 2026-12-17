@@ -837,11 +837,9 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   --sky-blue: 0 142 242;
   inset: -100svh -50vw -120px;
   background: linear-gradient(to top,
-    transparent, rgb(var(--sky-blue) / .025) 24px,
-    rgb(var(--sky-blue) / .09) 48px, rgb(var(--sky-blue) / .18) 72px,
-    rgb(var(--sky-blue) / .27) 96px, rgb(var(--sky-blue) / .35) 120px,
-    rgb(var(--sky-blue) / .44) 168px, rgb(var(--sky-blue) / .48) 216px,
-    rgb(var(--sky-blue) / .50) 300px);
+    transparent, rgb(var(--sky-blue) / .036) 24px,
+    rgb(var(--sky-blue) / .129) 48px, rgb(var(--sky-blue) / .257) 72px,
+    rgb(var(--sky-blue) / .386) 96px, rgb(var(--sky-blue) / .50) 120px);
 }
 /* Clip the italic f just below the baseline. */
 :is(.wm-lg, .wm-md) .wm-name { height: .81em; }
