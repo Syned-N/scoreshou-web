@@ -6,7 +6,7 @@ Use the central phone in [scenic_reference.png](https://github.com/Syned-N/score
 
 ## Type and colour
 
-- On Welcome and Home, follow header_reference.jpg at ca7f127. Set GolfShou in Cormorant Garamond Bold Italic with a cream-to-gold gradient (#FFF3C4, #E2B93B, #B8892A). Clip the f just below the baseline. Center the pennant and mountain line 6px above the letters. Feather deep sky blue and jade behind the header to maintain 3:1 contrast without a text halo. Reserve bright gold for this lettering, flag, mountain line and tagline rules.
+- On Welcome and Home, follow header_reference.jpg at ca7f127. Set GolfShou in Cormorant Garamond Bold Italic with a cream-to-gold gradient (#FFF6D6, #EBC75A, #C79A35). Clip the f just below the baseline. Center the pennant and mountain line 6px above the letters. Feather deep sky blue and jade behind the header to maintain 3:1 contrast without a text halo. Reserve bright gold for this lettering, flag, mountain line and tagline rules.
 - Use Inter elsewhere, with labels at 600 and buttons and headings at 700. Keep “MORE THAN A SCORE.” as the only tagline, in Porcelain Inter 600 at 13px with 0.18em tracking between gold rules.
 - Use Imperial Jade `#10382B`, Fairway `#0E6B45`, Porcelain `#F6F5EF` and Antique Gold. Reserve Ember `#E8551C` for small accents.
 - Show positive live totals in Fairway and negative totals in red. Keep signs and currency codes visible. Use the calculated balance and round currency.

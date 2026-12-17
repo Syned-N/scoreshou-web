@@ -813,7 +813,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .login .scene::before, .home-landscape .scene::before { display: none; }
 /* Feather the sky behind the whole lockup, independently of the glyphs. */
 :is(.wm-lg, .wm-md) {
-  --sun-gold: #ffda65;
+  --sun-gold: #ffe894;
   position: relative;
 }
 :is(.wm-lg, .wm-md)::before {
@@ -833,7 +833,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 :is(.wm-lg, .wm-md) .wm-name > span {
   display: block;
   clip-path: inset(-12px -12px .15em);
-  background: linear-gradient(#fff3c4 12%, #fff7d5 26%, #e2b93b 50%, #ffdf77 60%, #b8892a 86%);
+  background: linear-gradient(#fff6d6 12%, #fff9e4 26%, #ebc75a 50%, var(--sun-gold) 60%, #c79a35 86%);
   background-clip: text;
   color: transparent;
 }
