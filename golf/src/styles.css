@@ -597,12 +597,18 @@ button, .btn { border-radius: var(--r-ctl); box-shadow: none; min-height: 48px; 
 button.small, .btn.small { min-height: 48px; border-radius: var(--r-ctl); }
 button.primary, .btn.primary {
   background: linear-gradient(to bottom, var(--fairway), var(--jade));
-  border: 1px solid var(--gold);
+  border: 1.5px solid var(--gold);
   border-radius: 999px;
-  box-shadow: 0 0 16px rgba(184, 154, 94, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 0 20px rgba(184, 154, 94, .55);
   color: var(--porcelain);
   font-weight: 700;
   min-height: 48px;
+}
+/* Low-density browsers snap fractional borders down to one pixel. */
+@media (resolution < 2dppx) {
+  button.primary, .btn.primary {
+    box-shadow: inset 0 0 0 .5px var(--gold), inset 0 1.5px 0 rgba(255, 255, 255, .65), 0 0 20px rgba(184, 154, 94, .55);
+  }
 }
 button.solid, .btn.solid { background: var(--solid); color: var(--on-solid); }
 button.ghost, .btn.ghost { background: var(--s1); box-shadow: inset 0 0 0 1px var(--gold); }
@@ -635,12 +641,12 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
 .hero .stat .v .of { font-size: 18px; font-weight: 600; }
 .notice { border-radius: var(--r-card); background: var(--s1); color: var(--ink); border: 1px solid var(--gold); }
 
-/* ---------- wordmark: small pin above "GolfShou" */
+/* ---------- wordmark: pin above "GolfShou" */
 .wordmark { display: inline-flex; flex-direction: column; align-items: center; color: var(--gold); line-height: 1; }
 .wm-name { font: italic 700 30px/1 var(--mark); }
 .wm-sm { padding: 6px 18px 10px; background: var(--jade); border-radius: 14px; }
 .wm-sm .wm-name { font-size: 24px; }
-.wm-md .wm-name, .wm-lg .wm-name { font-size: min(20.77vw, 81px); line-height: .95; }
+.wm-md .wm-name, .wm-lg .wm-name { font-size: min(22vw, 86px); line-height: .95; }
 .wm-tag {
   display: flex;
   align-items: center;
@@ -656,7 +662,10 @@ h1.pagetitle { font-family: var(--ui); font-weight: 700; letter-spacing: -.01em;
   background: var(--gold);
 }
 .wm-md .wm-tag { font-size: 16px; }
-.wordmark .pin { transform: translateX(10%); }
+.wordmark .pin { transform: translateX(6%); }
+.wm-lg .pin { width: 80px; height: 80px; }
+.wm-md .pin { width: 64px; height: 64px; }
+.wordmark .pin path:first-child { stroke-width: 2.2; }
 
 .keeper { width: var(--keeper-size); height: var(--keeper-size); position: relative; flex: none; display: inline-grid; place-items: center; }
 .keeper img { display: block; object-fit: contain; }
@@ -804,14 +813,14 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   background-image: url("/scenes/welcome-night.webp");
 }
 .login .scene::before, .home-landscape .scene::before { display: none; }
-:is(.login, .home-landscape) .wordmark {
+:is(.login, .home-landscape) .wm-name {
+  text-shadow: 0 2px 5px rgba(16, 56, 43, .32);
+}
+:root[data-theme="night"] :is(.login, .home-landscape) .wm-tag {
   text-shadow: 0 1px 4px var(--jade);
-  -webkit-text-stroke: 2px var(--jade);
-  paint-order: stroke fill;
 }
 :root[data-theme="light"] :is(.login, .home-landscape) .wm-tag {
   color: var(--jade);
-  -webkit-text-stroke: 0;
   text-shadow: 0 1px 3px var(--porcelain);
 }
 .login { min-height: 100svh; padding-top: env(safe-area-inset-top); }
@@ -821,7 +830,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding-top: clamp(16px, calc(30svh - 152px), 112px);
+  padding-top: clamp(4px, calc(30svh - 196px), 68px);
   gap: 8px;
 }
 .login-hero .keeper, .home-landscape .keeper {
@@ -903,6 +912,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .name-entry input::placeholder { color: var(--jade); }
 .wordmark .wm-tag { margin-top: 8px; }
 .login-hero .wordmark { gap: 4px; }
+.home-landscape .wm-tag { margin-top: 16px; }
 .home-sheet .card, .home-sheet .list-item, .home-sheet .notice {
   --s1: var(--porcelain);
   --ink: var(--jade);
@@ -924,7 +934,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .welcome-form .err { background: var(--s1); padding: 8px; border-radius: 10px; }
 /* Home uses a shorter scene to keep both round actions above the tabs. */
 .home-landscape {
-  padding: calc(16px + env(safe-area-inset-top)) 16px 16px;
+  padding: calc(4px + env(safe-area-inset-top)) 16px 16px;
   overflow: hidden;
 }
 /* Crop the same hill at paw level in the shorter Home header. */
@@ -949,7 +959,7 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 :root[data-theme="night"] .profile-link span { -webkit-text-stroke: 2px var(--jade); paint-order: stroke fill; }
 .profile-link svg:first-child { width: 32px; height: 32px; background: var(--gold); border-radius: 50%; padding: 5px; color: var(--jade); fill: currentColor; }
 .home-landscape .keeper {
-  --pose-size: clamp(124px, 100svh - 516px - env(safe-area-inset-bottom) - env(safe-area-inset-top), var(--keeper-size));
+  --pose-size: clamp(124px, 100svh - 568px - env(safe-area-inset-bottom) - env(safe-area-inset-top), var(--keeper-size));
   margin: calc(var(--pose-size) * -.1) 0;
 }
 .home-sheet {
@@ -997,8 +1007,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .home-actions .ghost svg { width: 35px; }
 @media (max-height: 719px) {
   .home-landscape { padding-top: env(safe-area-inset-top); }
-  .home-landscape .wm-name { font-size: min(18vw, 68px); }
-  .home-landscape .keeper { --pose-size: clamp(124px, 100svh - 508px, 192px); }
+  .home-landscape .wm-name { font-size: min(19vw, 72px); }
+  .home-landscape .keeper { --pose-size: clamp(124px, 100svh - 548px, 192px); }
   .home-landscape .scene { background-position: center 55%; }
   .home-sheet { gap: 8px; }
   .rounds-title { margin-bottom: -8px; }
@@ -1014,12 +1024,12 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   .profile-link { gap: 4px; font-size: 16px; }
 }
 
-@media (max-height: 640px) {
-  .home-landscape .wm-name { font-size: 56px; }
-  .home-landscape .wm-tag { margin-top: 4px; line-height: 20px; }
-  .home-landscape .pin { height: 28px; }
+@media (max-height: 671px) {
+  .home-landscape .wm-name { font-size: 60px; }
+  .home-landscape .wm-tag { margin-top: 12px; line-height: 20px; }
+  .home-landscape .pin { height: 48px; }
   .home-landscape .keeper {
-    --pose-size: clamp(124px, 100svh - 454px, 180px);
+    --pose-size: clamp(90px, 100svh - 494px, 180px);
     margin-block: -16px;
   }
   .home-sheet .live-round { line-height: 1.15; }
