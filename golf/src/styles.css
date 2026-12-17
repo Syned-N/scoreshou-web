@@ -400,6 +400,7 @@ details.more > .stack { padding: 6px 0 4px; }
 .steps div.on { color: var(--pos); font-weight: 700; } .steps div.on::before, .steps div.done::before { background: var(--go); }
 
 /* Staging builds only (IS_STAGING in App.tsx). */
+:root[data-theme="light"] .staging-bar:has(~ .login) { position: relative; z-index: 1; }
 .staging-bar { padding-top: max(7px, env(safe-area-inset-top, 0px)); background: #C2410C; color: #fff; text-align: center; font: 700 13px/1 var(--ui); letter-spacing: 0.06em; padding-bottom: 7px; padding-left: 12px; padding-right: 12px; }
 
 /* Game type tags: one colour and icon per game, the same on Games, Score and Settle. */
@@ -461,7 +462,7 @@ details.more > .stack { padding: 6px 0 4px; }
 
 /* Player rows: the one being scored is unmistakable (surface, ring and a side bar). */
 .prow2 { position: relative; padding: 6px 8px; box-shadow: inset 0 0 0 1px var(--line); }
-.prow2.open { background: var(--sel); box-shadow: inset 0 0 0 2px var(--sel-ring); padding-left: 14px; }
+.prow2.open { --sel-ring: var(--gold); background: var(--s1); box-shadow: inset 0 0 0 2px var(--sel-ring); padding-left: 14px; }
 .prow2.open::before { content: ""; position: absolute; left: 4px; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--sel-ring); }
 .prow2 .sub { color: var(--dim); }
 .prow2.open .sub { color: var(--ink); }
@@ -782,7 +783,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .finaltbl th:first-child { text-align: left; }
 .finaltbl tbody th { font-weight: 600; }
 .finaltbl tr:last-child > * { border-bottom: 0; }
-.finaltbl tr.lead th, .finaltbl tr.lead td { background: var(--sel); }
+.finaltbl tr.lead > * { background: var(--s1); }
+.finaltbl tr.lead th { box-shadow: inset 4px 0 var(--gold); }
 .finaltbl .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .finaltbl .av { width: 34px; height: 34px; font-size: 13px; }
 
@@ -809,7 +811,8 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   position: absolute;
   background: var(--jade) url("/scenes/welcome-day.webp") center 48% / cover no-repeat;
 }
-:root[data-theme="night"] :is(.login, .home-landscape) .scene {
+:root[data-theme="night"] .home-landscape .scene { background-image: var(--art-night); }
+:root[data-theme="night"] .login .scene {
   background-image: url("/scenes/welcome-night.webp");
 }
 .login .scene::before, .home-landscape .scene::before { display: none; }
@@ -947,7 +950,6 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
   --ink: var(--jade);
   --dim: var(--jade);
   --pos: var(--fairway);
-  --neg: #B42318;
   background: var(--s1);
   color: var(--ink);
 }
@@ -1017,8 +1019,28 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 .resume { margin-top: 8px; flex-wrap: wrap; gap: 8px; }
 .resume > div { min-width: 0; flex: 1 1 110px; text-align: center; font: 600 14px/17px var(--ui); }
 .resume b { display: block; text-align: center; font-size: 27px; line-height: 28px; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.resume b[data-sign="1"] { color: var(--fairway); }
-.resume b[data-sign="-1"] { color: #B42318; }
+/* Keep results independent of the shared control and status colours. */
+:root { --gain: var(--fairway); --loss: #A52D32; }
+:root[data-theme="night"] { --gain: #9AD8B1; --loss: #FF9BA2; }
+.pos, .pill.result-gain, .sk.won, .resume b[data-sign="1"], .sg.good .v,
+.prow2 .sc:is(.birdie, .eagle), :is(.grid, .vgrid) td.u,
+.settlehead.receive .headline, .pay .amt.pos { color: var(--gain); }
+.neg, .v.neg, .pill.result-loss, .resume b[data-sign="-1"], .sg.bad .v,
+.prow2 .sc:is(.bogey, .double), :is(.grid, .vgrid) td:is(.o1, .o2),
+.settlehead.pay .headline, .pay .amt.neg, .paybox .amt { color: var(--loss); }
+.sg.good { box-shadow: inset 0 0 0 2px var(--gain); }
+.sg.bad { box-shadow: inset 0 0 0 2px var(--loss); }
+.prow2 .sc:is(.bogey, .double) { --bogey: var(--loss); --neg-ink: var(--loss); }
+.prow2 .sc:is(.birdie, .eagle) { background: var(--s1); box-shadow: inset 0 0 0 2px currentColor; }
+.prow2 .sc.eagle { box-shadow: inset 0 0 0 2px currentColor, inset 0 0 0 4px var(--s1), inset 0 0 0 6px currentColor; }
+.prow2 .you, .finaltbl .you { color: var(--gain); }
+/* Inverse surfaces need a matching backing for the result text. */
+:root[data-theme="night"] .home-sheet :is(.pastnet.pos, .pastnet.neg, .resume b[data-sign]:not([data-sign="0"])) {
+  background: var(--jade); border-radius: 8px;
+}
+:root[data-theme="light"] .settlehead:is(.pay, .receive) .headline {
+  background: var(--porcelain); border-radius: 8px; padding-inline: 8px;
+}
 .resume .btn {
   flex: 0 1 180px;
   min-height: 48px;

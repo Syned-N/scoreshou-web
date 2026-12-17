@@ -28,7 +28,7 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
     gameFlows(g, d.lite, d.course!, d.scores, d.nameOf).forEach((f) => { by[f.to] = (by[f.to] || 0) + f.amount; by[f.from] = (by[f.from] || 0) - f.amount; });
     const top = Math.max(0, ...Object.values(by));
     const won = Object.keys(by).filter((id) => top > 0 && Math.abs(by[id] - top) < 0.005);
-    return { g, text: won.length ? `${won.map(d.nameOf).join(" & ")} ${won.length > 1 ? "share it" : "wins"}` : "All square" };
+    return { g, gain: won.length > 0, text: won.length ? `${won.map(d.nameOf).join(" & ")} ${won.length > 1 ? "share it" : "wins"}` : "All square" };
   }) : [];
 
   return (
@@ -51,7 +51,7 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
               <tr key={x.p.id} className={i === 0 ? "lead" : ""}>
                 <th scope="row"><span className="who"><Avatar name={x.p.name} /><span className="ellipsis">{x.p.name}{x.p.id === d.meId && <span className="you">you</span>}</span></span></th>
                 <td className="num">{x.thru ? x.gross : "–"}{x.thru < 18 && x.thru > 0 && <span className="small muted"> ({x.thru})</span>}</td>
-                <td className="num">{x.thru ? toPar(x.toPar) : "–"}</td>
+                <td className={`num ${x.toPar > 0 ? "neg" : x.toPar < 0 ? "pos" : ""}`}>{x.thru ? toPar(x.toPar) : "–"}</td>
                 <td className="num b">{x.thru ? x.net : "–"}</td>
               </tr>
             ))}
@@ -64,10 +64,10 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
         <>
           <h2>Game results</h2>
           <div className="card">
-            {results.map(({ g, text }) => (
+            {results.map(({ g, text, gain }) => (
               <div className="linerow" key={g.id}>
                 <span className="glabel"><GameTag g={g} size="icon" /><span className="min0 ellipsis">{gameLabel(g, d.nameOf)}</span></span>
-                <span className="small b">{text}</span>
+                <span className={gain ? "small b pos" : "small b"}>{text}</span>
               </div>
             ))}
           </div>

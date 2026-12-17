@@ -11,12 +11,13 @@ export interface CardData {
 const W = 1080, H = 1350, PAD = 84;
 const C = {
   bg: "#10382B", card: "#10382B", edge: "#B89A5E", line: "#B89A5E",
-  ink: "#F6F5EF", dim: "#F6F5EF", go: "#F6F5EF", pos: "#F6F5EF", neg: "#B89A5E",
+  ink: "#F6F5EF", dim: "#F6F5EF", pos: "#9AD8B1", neg: "#FF9BA2",
   mint: "#B89A5E", prizeBg: "#0E6B45", prize: "#F6F5EF",
 };
 const UI = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', NUM = UI;
 
 let CUR = "SGD";
+const resultColor = (v: number) => v > 0 ? C.pos : v < 0 ? C.neg : C.dim;
 const money = (v: number) => signedMoney(v, CUR);
 
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
@@ -71,7 +72,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   ctx.fillStyle = C.mint; ctx.font = `600 30px ${UI}`;
   ctx.fillText(top && top.net > 0 ? (d.final ? "TOP OF THE TABLE" : "LEADING SO FAR") : "ALL SQUARE", PAD + 40, y + 66);
   if (top) {
-    ctx.fillStyle = C.go; ctx.font = `700 132px ${NUM}`; ctx.textAlign = "right";
+    ctx.fillStyle = resultColor(top.net); ctx.font = `700 132px ${NUM}`; ctx.textAlign = "right";
     const amt = money(top.net);
     ctx.fillText(amt, W - PAD - 40, y + 186);
     const aw = ctx.measureText(amt).width; ctx.textAlign = "left";
@@ -85,7 +86,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
     const ry = y + i * 84;
     ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PAD, ry); ctx.lineTo(W - PAD, ry); ctx.stroke();
     ctx.fillStyle = C.dim; ctx.font = `700 34px ${UI}`; ctx.fillText(String(i + 2), PAD, ry + 56);
-    ctx.fillStyle = r.net > 0 ? C.pos : r.net < 0 ? C.neg : C.dim; ctx.font = `700 60px ${NUM}`; ctx.textAlign = "right";
+    ctx.fillStyle = resultColor(r.net); ctx.font = `700 60px ${NUM}`; ctx.textAlign = "right";
     const a = money(r.net); ctx.fillText(a, W - PAD, ry + 62); const aw = ctx.measureText(a).width; ctx.textAlign = "left";
     ctx.fillStyle = C.ink; ctx.font = `600 44px ${UI}`; ctx.fillText(fit(ctx, r.name, inner - 90 - aw), PAD + 56, ry + 58);
   });
