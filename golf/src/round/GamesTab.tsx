@@ -1,6 +1,6 @@
+import SetupHeader from "../lib/SetupHeader";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { currencyOr, fmtMoney } from "../engine/money";
-import { Keeper } from "../lib/brand";
 import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
@@ -17,11 +17,13 @@ const cur = (d: RoundData) => currencyOr(d.round?.currency);
 
 export default function GamesTab({ d }: { d: RoundData }) {
   const [adding, setAdding] = useState(() => d.live && new URLSearchParams(location.search).get("add") === "1");
+  const setup = adding && !d.games.length && new URLSearchParams(location.search).get("add") === "1";
   const [mine, setMine] = useState(false);
   const games = d.games.filter((g) => !mine || !d.meId || gamePlayers(g).includes(d.meId));
 
   return (
-    <div className="stack">
+    <div className={setup ? "stack heritage-form" : "stack"}>
+      {setup && <SetupHeader flow="round" step={3} title="Choose games" />}
       <div className="row between">
         <div className="seg" role="group" aria-label="Filter">
           <button aria-pressed={!mine} onClick={() => setMine(false)}>All ({d.games.length})</button>
@@ -29,7 +31,6 @@ export default function GamesTab({ d }: { d: RoundData }) {
         </div>
         <span className="row gap-s">
           {d.live && <button className={adding ? "ghost" : "primary"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a game"}</button>}
-          <Keeper mood="focused" size={44} />
         </span>
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
@@ -66,7 +67,7 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
           <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? (g.config.mode === "free" ? `Free pick: ${vegasFour(g.config).map(d.nameOf).join(", ")}` : `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}`) : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
-          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(d, Math.abs(myNet))}</span>}
+          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good result-gain" : "bad result-loss"}`}>{myNet > 0 ? "+" : "−"}{money(d, Math.abs(myNet))}</span>}
           {canDelete && <button className={`x ${armed ? "armed" : ""}`} onClick={del} aria-label="Delete game">{armed ? "Delete?" : "✕"}</button>}
         </div>
       </div>
