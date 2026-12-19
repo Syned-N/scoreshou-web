@@ -87,7 +87,12 @@ export function Scene({ name, k = "" }: { name: SceneName; k?: string }) {
     ["--art-day" as string]: `url("/scenes/${day}.jpg")`,
     ["--art-night" as string]: `url("/scenes/${night}.jpg")`,
   };
-  return <div className={`scene scene-${name}`} data-day={day} data-night={night} style={style} aria-hidden="true" />;
+  return (
+    <>
+      <div className={`scene scene-${name}`} data-day={day} data-night={night} style={style} aria-hidden="true" />
+      {name !== "home" && <div className="scene scene-edge" style={style} aria-hidden="true" />}
+    </>
+  );
 }
 
 /** An empty or waiting state: small Keeper, one line of what's happening, and what to do next. */
