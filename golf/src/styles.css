@@ -1086,12 +1086,12 @@ body:has(.tabbar) .page { padding-bottom: calc(104px + env(safe-area-inset-botto
 
 /* Keep the horizon at the Keeper's feet across viewport heights. The two
    layers meet at the same 70% row of the painting, under the first card. */
-.heritage-form {
+body:has(.heritage-form, .home-sheet) {
   --fairway-scene: url("/scenes/welcome-day.webp");
   --grass-start: calc(248px + env(safe-area-inset-top));
 }
-:root[data-theme="night"] .heritage-form { --fairway-scene: url("/scenes/welcome-night.webp"); }
-.in-round .heritage-form { --grass-start: calc(300px + env(safe-area-inset-top)); }
+:root[data-theme="night"] body:has(.heritage-form, .home-sheet) { --fairway-scene: url("/scenes/welcome-night.webp"); }
+body:has(.in-round .heritage-form) { --grass-start: calc(300px + env(safe-area-inset-top)); }
 .heritage-form::before, .heritage-form::after {
   content: "";
   position: fixed;
@@ -1206,17 +1206,19 @@ body:has(.heritage-form) .topbar .infochip { min-height: 48px; }
 .heritage-form .tile { text-align: left; }
 .page.in-round:has(.heritage-form) { padding: 0 16px calc(112px + env(safe-area-inset-bottom)); }
 
-/* Keep scrolling fields clear of the fixed navigation and phone insets. */
-body:has(.heritage-form, .in-round > .score-v2, .in-round > .live-games) .tabbar::before {
+/* Carry the same viewport-aligned artwork through the home indicator area.
+   Clip the foreground copy inside the floating bar to hide passing card text. */
+body:has(.tabbar) { --nav-edge: calc(80px + env(safe-area-inset-bottom)); }
+.scene-edge, body:has(.tabbar):has(.heritage-form, .home-sheet)::after {
   content: "";
-  position: absolute;
-  z-index: -1;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: calc(16px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  clip-path: inset(calc(100% - var(--nav-edge)) 0 0);
+}
+body:has(.tabbar):has(.heritage-form, .home-sheet)::after {
+  top: var(--grass-start);
+  background: var(--fairway-scene) center bottom / 100% 333.333% no-repeat;
 }
 .heritage-form :is(input, select, button, summary) {
   scroll-margin-block: calc(152px + env(safe-area-inset-top)) calc(96px + env(safe-area-inset-bottom));
