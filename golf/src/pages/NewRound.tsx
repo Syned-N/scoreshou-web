@@ -3,8 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
-import { BLANK, PRESETS, siValid } from "../lib/courses";
-import { CURRENCIES, currencyForLocale, fmtLength, toUnit, type LengthUnit } from "../engine/money";
+import { BLANK, PRESETS, countryOf, siValid } from "../lib/courses";
+import { CURRENCIES, currencyForCountry, currencyForLocale, currencyOr, fmtLength, toUnit, type LengthUnit } from "../engine/money";
 import SetupHeader from "../lib/SetupHeader";
 import Avatar from "../lib/Avatar";
 import BottomNav from "../lib/BottomNav";
@@ -56,6 +56,7 @@ export default function NewRound() {
   const [againState, setAgainState] = useState<"off" | "loading" | "ready" | "failed">(againId ? "loading" : "off");
   const home = profile?.home_currency || currencyForLocale(navigator.language);
   const [currency, setCurrency] = useState(home);
+  const [curTouched, setCurTouched] = useState(false);
   const [unit, setUnitRaw] = useState<LengthUnit>(getUnit);
   const setUnit = (u: LengthUnit) => { setUnitRaw(u); saveUnit(u); };
 
@@ -77,6 +78,7 @@ export default function NewRound() {
         pickCourse(draftFrom({ name: r.course_name, par, si, tees: same?.tees ?? [] }, "manual", same?.id ?? null));
         setTee(r.tee_name || ""); setCr(r.course_rating == null ? "" : String(r.course_rating)); setSlope(r.slope == null ? "" : String(r.slope));
         setStart(r.start_hole === 10 ? 10 : 1);
+        if (r.currency) { setCurrency(currencyOr(r.currency)); setCurTouched(true); }
         const me = old.players.find((p) => p.user_id === profile.id) || old.players.find((p) => p.name.trim().toLowerCase() === profile.display_name.trim().toLowerCase());
         if (me) setMyFlight(Number(me.flight) || 1);
         const rows = old.players.filter((p) => p !== me).map((p) => ({ ...blankGuest(String(p.flight || 1)), name: p.name, hcp: String(Number(p.handicap)), user_id: p.user_id }));
@@ -110,6 +112,8 @@ export default function NewRound() {
   }
   function pickCourse(d: Draft) {
     setCourse(d); setTee(""); setCr(""); setSlope("");
+    const c = currencyForCountry(countryOf(d.name));
+    if (c && !curTouched) setCurrency(c);
     if (d.tees.length === 1) chooseTee(d.tees[0]);
   }
 
@@ -150,8 +154,7 @@ export default function NewRound() {
 
   const list = useMemo(() => toGuests(guests), [guests]);
   const courseOk = !!course && !!course.name.trim() && siValid(course.si) && course.par.every((p) => p >= 3 && p <= 6);
-  const needsMethod = guests.some((g) => g.name.trim() && !g.user_id && !g.pay);
-  const ok = !needsMethod && name.trim() && courseOk && !guestsInvalid(guests, [profile?.display_name || ""]);
+  const ok = name.trim() && courseOk && !guestsInvalid(guests, [profile?.display_name || ""]);
 
   async function create() {
     if (!profile || !ok || !course) return;
@@ -253,7 +256,7 @@ export default function NewRound() {
             <input id="cname" value={course.name} onChange={(e) => setCourse({ ...course, name: e.target.value })} placeholder="e.g. Larkspur Glen" />
             <span className="small">Par {course.par.reduce((a, b) => a + b, 0)}{lengthNote(course.tees.filter((t) => !tee || t.name === tee), unit)}</span>
             <label className="lbl" htmlFor="rcurrency"><b>Round currency</b></label>
-            <select id="rcurrency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <select id="rcurrency" value={currency} onChange={(e) => { setCurrency(e.target.value); setCurTouched(true); }}>
               {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
             </select>
             {course.warnings.length > 0 && (
@@ -337,7 +340,6 @@ export default function NewRound() {
           </div>
           <b>Everyone else</b>
           <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} currency={currency} />
-          {needsMethod && <p className="small" role="status">Choose how each guest gets paid before continuing.</p>}
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 

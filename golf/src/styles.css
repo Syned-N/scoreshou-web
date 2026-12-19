@@ -1176,6 +1176,14 @@ body:has(.heritage-form) .topbar .infochip { min-height: 48px; }
 .heritage-form :is(input:not([type=checkbox],[type=radio]), select, button, .btn, summary) { min-height: 48px; }
 .heritage-form :is(input:not([type=checkbox],[type=radio]),select,button:not(.primary,.card,.tile),.ghost) { border-radius: 12px; }
 .heritage-form summary { line-height: 48px; }
+/* These Night cards retain a light surface. */
+:root[data-theme="night"] .heritage-form .card {
+  --gain: var(--fairway);
+  --loss: #A52D32;
+}
+:root[data-theme="night"] .heritage-form .card h2 { color: var(--jade); }
+:root[data-theme="night"] .heritage-form .card :is(.g-err, .err) { color: var(--loss); }
+:root[data-theme="night"] .heritage-form .pcard .status.acct { color: var(--porcelain); }
 .heritage-form .lbl { font: 600 16px/20px var(--ui); color: var(--ink); }
 .heritage-form .stack { gap: 12px; }
 .heritage-form .paypick button[aria-checked=true] { color: var(--porcelain); background: var(--fairway); }
