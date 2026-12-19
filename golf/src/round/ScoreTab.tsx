@@ -68,7 +68,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   const toPar = (pid: string) => {
     let t = 0, n = 0;
     for (let h = 0; h < 18; h++) { const v = gross(scores, pid, h); if (v != null) { t += v - round!.par[h]; n++; } }
-    return n ? `${t === 0 ? "Level" : t > 0 ? `+${t}` : t} thru ${n}` : "";
+    return n ? <><span className={t > 0 ? "neg" : t < 0 ? "pos" : ""}>{t === 0 ? "Level" : t > 0 ? `+${t}` : t}</span> thru {n}</> : "";
   };
 
   function pick(pid: string, v: number) {

@@ -1,6 +1,7 @@
+import Avatar from "../lib/Avatar";
+import SetupHeader from "../lib/SetupHeader";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { currencyOr, fmtMoney } from "../engine/money";
-import { Keeper } from "../lib/brand";
 import GameTag, { tagLabel } from "../lib/GameTag";
 import type { RoundData } from "./RoundPage";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
@@ -17,11 +18,13 @@ const cur = (d: RoundData) => currencyOr(d.round?.currency);
 
 export default function GamesTab({ d }: { d: RoundData }) {
   const [adding, setAdding] = useState(() => d.live && new URLSearchParams(location.search).get("add") === "1");
+  const setup = adding && !d.games.length && new URLSearchParams(location.search).get("add") === "1";
   const [mine, setMine] = useState(false);
   const games = d.games.filter((g) => !mine || !d.meId || gamePlayers(g).includes(d.meId));
 
   return (
-    <div className="stack">
+    <div className={setup ? "stack heritage-form" : "stack live-games"}>
+      {setup && <SetupHeader flow="round" step={3} title="Choose games" />}
       <div className="row between">
         <div className="seg" role="group" aria-label="Filter">
           <button aria-pressed={!mine} onClick={() => setMine(false)}>All ({d.games.length})</button>
@@ -29,7 +32,6 @@ export default function GamesTab({ d }: { d: RoundData }) {
         </div>
         <span className="row gap-s">
           {d.live && <button className={adding ? "ghost" : "primary"} onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add a game"}</button>}
-          <Keeper mood="focused" size={44} />
         </span>
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
@@ -59,14 +61,14 @@ function GameCard({ g, d }: { g: GameDb; d: RoundData }) {
   }, [g, d]);
 
   return (
-    <div className="card">
+    <div className="card game-result">
       <div className="row between top">
         <div className="min0">
           <GameTag g={g} label={tagLabel(g)} />
           <b className="big">{g.type === "match" ? `${d.nameOf(g.config.giver)} v ${d.nameOf(g.config.receiver)}` : g.type === "skins" && g.config.teams && g.config.teams.length >= 2 ? g.config.teams.map((t) => t.map(d.nameOf).join(" & ")).join(" v ") : g.type === "target" ? `${d.nameOf(g.config.a)} v ${d.nameOf(g.config.b)}` : g.type === "vegas" ? (g.config.mode === "free" ? `Free pick: ${vegasFour(g.config).map(d.nameOf).join(", ")}` : `${d.nameOf(g.config.teamA[0])} & ${d.nameOf(g.config.teamA[1])} v ${d.nameOf(g.config.teamB[0])} & ${d.nameOf(g.config.teamB[1])}`) : `${gamePlayers(g).length} players`}</b>
         </div>
         <div className="row gap-s">
-          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good" : "bad"}`}>{myNet > 0 ? "+" : "−"}{money(d, Math.abs(myNet))}</span>}
+          {myNet != null && myNet !== 0 && <span className={`pill ${myNet > 0 ? "good result-gain" : "bad result-loss"}`}>{myNet > 0 ? "+" : "−"}{money(d, Math.abs(myNet))}</span>}
           {canDelete && <button className={`x ${armed ? "armed" : ""}`} onClick={del} aria-label="Delete game">{armed ? "Delete?" : "✕"}</button>}
         </div>
       </div>
@@ -148,12 +150,12 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
         {teams ? teams.map((t, k) => (
           <div key={k} className="tr">
             <span className="ellipsis"><b>B{k + 1}</b> {t.map(d.nameOf).join(" & ")}{cfg.net && <span className="small muted"> · {t.map((id) => `${sum(r.strokes[id] || [])}`).join(" & ")} shots</span>}</span>
-            <span className="num">{r.won[t[0]] ?? 0} skins</span>
+            <span className={r.won[t[0]] ? "num pos" : "num"}>{r.won[t[0]] ?? 0} skins</span>
           </div>
         )) : cfg.players.map((id) => (
           <div key={id} className="tr">
             <span className="ellipsis">{d.nameOf(id)}{cfg.net && r.strokes[id] && <span className="small muted"> · {strokeText(r.strokes[id])}</span>}</span>
-            <span className="num">{r.won[id] ?? 0} skins</span>
+            <span className={r.won[id] ? "num pos" : "num"}>{r.won[id] ?? 0} skins</span>
           </div>
         ))}
       </div>
@@ -215,7 +217,7 @@ function VegasFreeBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
             <div key={id} className="tr vrow2">
               <span className="ellipsis">{d.nameOf(id)}{id === d.meId && <span className="muted small"> · you</span>}</span>
               <span className={`num b ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}`}>{v > 0 ? "+" : ""}{v}</span>
-              {!cfg.prize && <span className="num">{v ? `${v > 0 ? "+" : "−"}${money(d, Math.abs(v) * cfg.stake)}` : "–"}</span>}
+              {!cfg.prize && <span className={`num ${v > 0 ? "pos" : v < 0 ? "neg" : ""}`}>{v ? `${v > 0 ? "+" : "−"}${money(d, Math.abs(v) * cfg.stake)}` : "–"}</span>}
             </div>
           );
         })}
@@ -249,7 +251,7 @@ function BonusBody({ cfg, d }: { cfg: BonusConfig; d: RoundData }) {
           return (
             <div key={id} className="tr">
               <span className="ellipsis">{d.nameOf(id)}{mine.length > 0 && <span className="small muted"> · {mine.map((x) => `${x.kind === "eagle" ? "E" : "B"}${x.hole}`).join(" ")}</span>}</span>
-              <span className="num">{b.length}B {e.length}E{!cfg.prize && ` · ${money(d, sum(mine.map((x) => x.amount)) * others)}`}</span>
+              <span className={mine.length ? "num pos" : "num"}>{b.length}B {e.length}E{!cfg.prize && ` · ${money(d, sum(mine.map((x) => x.amount)) * others)}`}</span>
             </div>
           );
         })}
@@ -278,7 +280,11 @@ function TargetBody({ cfg, d }: { cfg: TargetConfig; d: RoundData }) {
                   <>
                     {s.leader ? `${d.nameOf(s.leader)}${s.done ? " wins" : " ahead"}` : s.done ? "Push" : "Level"}
                     <span className="small muted" style={{ display: "block", fontWeight: 400 }}>
-                      {[cfg.a, cfg.b].map((id) => `${d.nameOf(id).slice(0, 8)} ${s.done ? `${s.gross[id]} (${fmt(s.rel[id])})` : fmt(s.rel[id])}`).join(" · ")}
+                      {[cfg.a, cfg.b].map((id, i) => (
+                        <span key={id}>{i > 0 && " · "}{d.nameOf(id).slice(0, 8)} {s.done && `${s.gross[id]} (`}
+                          <span className={s.rel[id] > 0 ? "neg" : s.rel[id] < 0 ? "pos" : ""}>{fmt(s.rel[id])}</span>{s.done && ")"}
+                        </span>
+                      ))}
                     </span>
                   </>
                 )}
@@ -297,11 +303,12 @@ function PotBody({ kind, cfg, d }: { kind: "stableford" | "stroke"; cfg: PotConf
   return (
     <>
       <div className="small muted">{stakeTxt(cfg, `${money(d, cfg.stake)} each, winner takes ${money(d, cfg.stake * cfg.players.length)}`)} · {cfg.allowance}% handicap{cfg.basis === "low" ? " off the low man" : ""}</div>
-      <div className="tbl">
+      <h3 className="standings-title">Leaderboard</h3>
+      <div className="tbl standings">
         <div className="tr th"><span>Player</span><span className="num">Shots</span><span className="num">Thru</span><span className="num">{kind === "stableford" ? "Points" : "Net"}</span></div>
         {r.rows.map((x) => (
           <div key={x.id} className={`tr ${r.leaders.includes(x.id) ? "lead" : ""}`}>
-            <span className="ellipsis">{d.nameOf(x.id)}</span><span className="num">{x.strokes}</span><span className="num">{x.thru}</span><span className="num b">{x.thru ? x.total : "–"}</span>
+            <span className="standing-player"><Avatar name={d.nameOf(x.id)} /><span className="ellipsis">{d.nameOf(x.id)}</span></span><span className="num">{x.strokes}</span><span className="num">{x.thru}</span><span className="num b">{x.thru ? x.total : "–"}</span>
           </div>
         ))}
       </div>
@@ -947,6 +954,11 @@ function GroupForm({ d, done, kind }: { d: RoundData; done: () => void; kind: "s
 function SixesBody({ cfg, d }: { cfg: SixesConfig; d: RoundData }) {
   const legs = sixesResult(cfg, d.lite, d.course!, d.scores);
   const pair = (p: [string, string]) => `${d.nameOf(p[0])} & ${d.nameOf(p[1])}`;
+  const resultClass = (l: (typeof legs)[number]) => {
+    if (!l.played || !l.diff || !d.meId) return "";
+    const side = l.pairs.findIndex(pair => pair.includes(d.meId!));
+    return side < 0 ? "" : side === (l.diff > 0 ? 0 : 1) ? "pos" : "neg";
+  };
   const status = (l: (typeof legs)[number]) => {
     if (!l.played) return "Not started";
     const a = Math.abs(l.diff), who = l.diff > 0 ? pair(l.pairs[0]) : pair(l.pairs[1]);
@@ -960,7 +972,7 @@ function SixesBody({ cfg, d }: { cfg: SixesConfig; d: RoundData }) {
         {legs.map((l) => (
           <div key={l.leg} className="tr sixrow">
             <span className="b">Holes {l.holes[0] + 1}–{l.holes[5] + 1}</span>
-            <span className="min0"><span className="ellipsis">{pair(l.pairs[0])} v {pair(l.pairs[1])}</span><span className={`small ${l.done ? "b" : "muted"}`}>{status(l)}</span></span>
+            <span className="min0"><span className="ellipsis">{pair(l.pairs[0])} v {pair(l.pairs[1])}</span><span className={`small ${l.done ? "b" : ""} ${resultClass(l)}`}>{status(l)}</span></span>
           </div>
         ))}
       </div>

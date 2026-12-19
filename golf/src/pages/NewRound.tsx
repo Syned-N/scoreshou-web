@@ -5,7 +5,8 @@ import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import { BLANK, PRESETS, countryOf, siValid } from "../lib/courses";
 import { CURRENCIES, currencyForCountry, currencyForLocale, currencyOr, fmtLength, toUnit, type LengthUnit } from "../engine/money";
-import { Keeper } from "../lib/brand";
+import SetupHeader from "../lib/SetupHeader";
+import Avatar from "../lib/Avatar";
 import BottomNav from "../lib/BottomNav";
 import { getUnit, saveUnit } from "../lib/units";
 import { TopBar } from "../App";
@@ -53,7 +54,6 @@ export default function NewRound() {
   const againId = params.get("again");
   const [again, setAgain] = useState<{ round: Round; games: number; live: Round | null; changed: boolean } | null>(null);
   const [againState, setAgainState] = useState<"off" | "loading" | "ready" | "failed">(againId ? "loading" : "off");
-  // Round currency: the phone's home currency until a course with a known country is picked. Can be changed.
   const home = profile?.home_currency || currencyForLocale(navigator.language);
   const [currency, setCurrency] = useState(home);
   const [curTouched, setCurTouched] = useState(false);
@@ -186,24 +186,19 @@ export default function NewRound() {
     <>
       <TopBar title="New round" back="/" />
       <BottomNav active={null} />
-      <div className="page">
-        <div className="steps" aria-label={`Step ${step} of 3`}>
-          <div className={step === 1 ? "on" : "done"}>1 Course</div>
-          <div className={step === 2 ? "on" : ""}>2 Players</div>
-          <div>3 Games</div>
-        </div>
+      <div className="page heritage-form">
+        <SetupHeader flow="round" step={step} title={step === 1 ? "Choose a course" : "Who's playing?"} />
         {againState === "loading" && <div className="card muted">Bringing across last round's course and players…</div>}
         {againState === "failed" && <div className="notice">Couldn't open that round, so nothing was filled in. Set the round up below.</div>}
         {again && <AgainNote a={again} hcp={profile?.handicap ?? null} />}
         {againState === "loading" ? null : step === 1 ? (
           <>
-            <div className="titlerow"><h1 className="pagetitle">Where are you playing?</h1><Keeper mood="curious" size={64} /></div>
         {!course ? (
           <div className="card stack">
-            <label className="lbl" htmlFor="csearch">Pick a course</label>
+            <label className="lbl" htmlFor="csearch">Course library</label>
             <input id="csearch" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses" />
             <div className="row between">
-              <span className="small muted">Lengths in</span>
+              <span className="small muted">Distance unit</span>
               <div className="seg unitseg" role="group" aria-label="Show lengths in">
                 <button aria-pressed={unit === "m"} onClick={() => setUnit("m")}>Metres</button>
                 <button aria-pressed={unit === "yd"} onClick={() => setUnit("yd")}>Yards</button>
@@ -226,7 +221,7 @@ export default function NewRound() {
               ))}
               {lib && !choices.lib.length && !choices.presets.length && <p className="small muted">No course by that name yet. Type the card in.</p>}
             </div>
-            <label className={`btn primary block${scanning ? " disabled" : ""}`} aria-busy={scanning}>
+            <label className={`btn ghost block${scanning ? " disabled" : ""}`} aria-busy={scanning}>
               {scanning ? "Reading the card…" : "Scan the scorecard"}
               <input type="file" accept="image/*" hidden disabled={scanning} onChange={(e) => { scan(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
@@ -258,7 +253,12 @@ export default function NewRound() {
               <button className="ghost small" onClick={changeCourse}>Change course</button>
             </div>
             <label className="lbl" htmlFor="cname">Course name</label>
-            <input id="cname" value={course.name} onChange={(e) => setCourse({ ...course, name: e.target.value })} placeholder="e.g. Tanah Merah Garden" />
+            <input id="cname" value={course.name} onChange={(e) => setCourse({ ...course, name: e.target.value })} placeholder="e.g. Larkspur Glen" />
+            <span className="small">Par {course.par.reduce((a, b) => a + b, 0)}{lengthNote(course.tees.filter((t) => !tee || t.name === tee), unit)}</span>
+            <label className="lbl" htmlFor="rcurrency"><b>Round currency</b></label>
+            <select id="rcurrency" value={currency} onChange={(e) => { setCurrency(e.target.value); setCurTouched(true); }}>
+              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+            </select>
             {course.warnings.length > 0 && (
               <div className="notice stack-s">
                 <b>Check these against the card</b>
@@ -272,21 +272,24 @@ export default function NewRound() {
                 <img src={photo} alt="Scorecard photo" className="scan-photo" />
               </details>
             )}
-            <div className="scroll-x">
-              <table className="grid">
-                <thead><tr><th className="sticky">Hole</th>{course.par.map((_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
-                <tbody>
-                  <tr><td className="sticky">Par</td>{course.par.map((v, i) => <td key={i}><input id={`par${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("par", i, e.target.value)} /></td>)}</tr>
-                  <tr><td className="sticky">SI</td>{course.si.map((v, i) => <td key={i}><input id={`si${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("si", i, e.target.value)} /></td>)}</tr>
-                  {course.lengths && <tr><td className="sticky">Length</td>{course.lengths.map((v, i) => <td key={i}><input id={`len${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("lengths", i, e.target.value)} /></td>)}</tr>}
-                </tbody>
-              </table>
-            </div>
-            <p className="small">Par {course.par.reduce((a, b) => a + b, 0)}{!siValid(course.si) && <span className="err"> · SI must use each number 1–18 once</span>}</p>
-            <div className="row gap wrap">
-              <button className="ghost small" onClick={estimate}>{course.siEstimated ? "Re-estimate SI" : "No SI on the card? Estimate it"}</button>
-              {course.siEstimated && <span className="small muted">{course.lengths && course.lengths.filter((v) => v > 50).length >= 16 ? "Uses the hole lengths above." : "Type each hole's length in the Length row, then re-estimate for a closer result."}</span>}
-            </div>
+            <details open={!course.libraryId || !courseOk || course.warnings.length > 0}>
+              <summary>Edit course scorecard</summary>
+              <div className="scroll-x">
+                <table className="grid">
+                  <thead><tr><th className="sticky">Hole</th>{course.par.map((_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
+                  <tbody>
+                    <tr><td className="sticky">Par</td>{course.par.map((v, i) => <td key={i}><input id={`par${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("par", i, e.target.value)} /></td>)}</tr>
+                    <tr><td className="sticky">SI</td>{course.si.map((v, i) => <td key={i}><input id={`si${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("si", i, e.target.value)} /></td>)}</tr>
+                    {course.lengths && <tr><td className="sticky">Length</td>{course.lengths.map((v, i) => <td key={i}><input id={`len${i}`} className="cell" inputMode="numeric" value={v || ""} onChange={(e) => setHole("lengths", i, e.target.value)} /></td>)}</tr>}
+                  </tbody>
+                </table>
+              </div>
+              <p className="small">Par {course.par.reduce((a, b) => a + b, 0)}{!siValid(course.si) && <span className="err"> · SI must use each number 1–18 once</span>}</p>
+              <div className="row gap wrap">
+                <button className="ghost small" onClick={estimate}>{course.siEstimated ? "Re-estimate SI" : "No SI on the card? Estimate it"}</button>
+                {course.siEstimated && <span className="small muted">{course.lengths && course.lengths.filter((v) => v > 50).length >= 16 ? "Uses the hole lengths above." : "Type each hole's length in the Length row, then re-estimate for a closer result."}</span>}
+              </div>
+            </details>
             {course.tees.length > 0 && (
               <div className="stack-s">
                 <span className="lbl">Which tees are you playing?</span>
@@ -299,47 +302,40 @@ export default function NewRound() {
                 </div>
               </div>
             )}
-            <div className="row gap wrap">
-              <label className="small">Tees <input id="rtee" className="w70" value={tee} onChange={(e) => setTee(e.target.value)} placeholder="Blue" /></label>
-              <label className="small">Course rating <input id="rcr" className="w70" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} placeholder="71.2" /></label>
-              <label className="small">Slope <input id="rslope" className="w70" inputMode="numeric" value={slope} onChange={(e) => setSlope(e.target.value)} placeholder="128" /></label>
-            </div>
-            {course.tees.some((t) => t.length) && (
-              <div className="row between wrap gap-s">
-                <span className="small">Lengths on this card are in</span>
-                <div className="seg unitseg" role="group" aria-label="Lengths on this card are in">
-                  {(["m", "yd"] as const).map((u) => (
-                    <button key={u} aria-pressed={course.tees.every((t) => !t.length || t.unit === u)}
-                      onClick={() => setCourse({ ...course, tees: course.tees.map((t) => ({ ...t, unit: u })) })}>{u === "m" ? "Metres" : "Yards"}</button>
-                  ))}
-                </div>
+            <details open={!course.tees.length || course.tees.some((t) => t.length && !t.unit)}>
+              <summary>Tee details and units</summary>
+              <div className="row gap wrap">
+                <label className="small">Tees <input id="rtee" className="w70" value={tee} onChange={(e) => setTee(e.target.value)} placeholder="Blue" /></label>
+                <label className="small">Course rating <input id="rcr" className="w70" inputMode="decimal" value={cr} onChange={(e) => setCr(e.target.value)} placeholder="71.2" /></label>
+                <label className="small">Slope <input id="rslope" className="w70" inputMode="numeric" value={slope} onChange={(e) => setSlope(e.target.value)} placeholder="128" /></label>
               </div>
-            )}
+              {course.tees.some((t) => t.length) && (
+                <div className="row between wrap gap-s">
+                  <span className="small">Lengths on this card are in</span>
+                  <div className="seg unitseg" role="group" aria-label="Lengths on this card are in">
+                    {(["m", "yd"] as const).map((u) => (
+                      <button key={u} aria-pressed={course.tees.every((t) => !t.length || t.unit === u)}
+                        onClick={() => setCourse({ ...course, tees: course.tees.map((t) => ({ ...t, unit: u })) })}>{u === "m" ? "Metres" : "Yards"}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </details>
             <p className="small muted">Rating and slope are optional. The course is saved for everyone on GolfShou when you create the round.</p>
           </div>
         )}
-        {course && (
-          <div className="card stack-s">
-            <label className="lbl" htmlFor="rcurrency"><b>Round currency</b></label>
-            <select id="rcurrency" value={currency} onChange={(e) => { setCurrency(e.target.value); setCurTouched(true); }}>
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-            </select>
-            <span className="small muted">{countryOf(course.name) && !curTouched ? "Set from the course's country." : "Every stake and payout in this round is in this currency."} Change it if your group plays in another.</span>
-          </div>
-        )}
-
             {course && <button className="primary big block" disabled={!courseOk} onClick={() => { setStep(2); window.scrollTo(0, 0); }}>Next: players</button>}
           </>
         ) : (
           <>
-            <h1 className="pagetitle">Who's playing?</h1>
             <button className="list-item card" onClick={() => { setStep(1); window.scrollTo(0, 0); }}>
-              <span className="grow min0"><b className="ellipsis">{course?.name}</b><span className="small muted">Par {course?.par.reduce((a, b) => a + b, 0)}{tee ? ` · ${tee} tees` : ""}</span></span>
+              <span className="grow min0"><b className="ellipsis">{course?.name}</b><span className="small muted">Par {course?.par.reduce((a, b) => a + b, 0)}{course && lengthNote(course.tees.filter((t) => !tee || t.name === tee), unit)}{tee ? ` · ${tee} tees` : ""}</span></span>
               <span className="small b">Change</span>
             </button>
         <div className="card stack">
           <div className="row between">
-            <span><b>{profile?.display_name || "You"}</b> <span className="muted small">hcp {profile?.handicap ?? "not set"}</span></span>
+            <Avatar name={profile?.display_name || "You"} />
+            <span className="grow min0"><b className="ellipsis">{profile?.display_name || "You"}</b> <span className="muted small">hcp {profile?.handicap ?? "not set"}</span></span>
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
           <b>Everyone else</b>
@@ -360,6 +356,7 @@ export default function NewRound() {
           </div>
         </div>
 
+            <h2 className="setup-caption">It's Shou-time.</h2>
             <button className="primary big block" disabled={!ok || busy} onClick={create}>{busy ? "Creating…" : "Next: games"}</button>
           </>
         )}

@@ -12,7 +12,6 @@ import { parsePayNow, payNowPayload } from "../engine/paynow";
 import type { RoundPlayer } from "../lib/types";
 import Avatar from "../lib/Avatar";
 import GameTag from "../lib/GameTag";
-import { Keeper } from "../lib/brand";
 
 export default function SettleTab({ d }: { d: RoundData }) {
   const [basis, setBasis] = useState<"dec" | "proj">("proj");
@@ -92,6 +91,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
 
   return (
     <div className="stack">
+      <h2 className="settle-title">Shou me the money.</h2>
       {head ? (
         <section className={`settlehead ${head.kind}`} aria-live="polite">
           <span className="kicker">Settle-up · {cur}</span>
@@ -171,7 +171,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
           <span className="small muted">
             Locks scores and saves the transfers above{undecided ? `. ${undecided} bet${undecided > 1 ? "s are" : " is"} still open and will be paid on current standings` : ""}. Players then mark each transfer paid and received.
           </span>
-          <button className={armed === "finish" ? "armed" : "solid big"} onClick={finish}>{armed === "finish" ? "Tap again to finish" : "Finish & lock transfers"}</button>
+          <button className={armed === "finish" ? "armed" : "ghost big"} onClick={finish}>{armed === "finish" ? "Tap again to finish" : "Finish & lock transfers"}</button>
         </div>
       )}
       {!live && d.isOwner && (
@@ -190,8 +190,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
         </div>
       </details>
 
-      {/* The Keeper, content, well away from the amounts. */}
-      <div className="keeper-foot"><Keeper mood="content" size={88} /><span className="small muted">GolfShou never holds or moves money. Players pay each other directly.</span></div>
+      <p className="small muted">GolfShou never holds or moves money. Players pay each other directly.</p>
     </div>
   );
 }
@@ -269,7 +268,7 @@ function TransferRow({ t, d, cur, payment }: { t: Transfer; d: RoundData; cur: s
     <div className="pay">
       <div className="row between">
         <span className="min0"><b>{payer?.name}</b> <span className="muted">pays</span> <b>{payee?.name}</b></span>
-        <span className="amt num">{fmtMoney(t.amount, cur)}</span>
+        <span className={`amt num ${iAmPayer ? "neg" : iAmPayee ? "pos" : ""}`}>{fmtMoney(t.amount, cur)}</span>
       </div>
       <div className="row gap-s wrap">
         {payment && <span className={`pill ${payment.status}`}>{{ pending: "Unpaid", paid: "Marked paid", confirmed: "Received" }[payment.status]}</span>}

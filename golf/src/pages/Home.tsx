@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { INSTALL_PARAM, isIOS, isStandalone } from "../lib/install";
 import { api, errMsg } from "../lib/api";
@@ -9,8 +9,32 @@ import { settleView } from "../engine/settle";
 import { currencyOr, signedMoney } from "../engine/money";
 import { EmptyState, Keeper, Scene, Wordmark } from "../lib/brand";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
-import { TopBar } from "../App";
-import Avatar from "../lib/Avatar";
+import Icon from "../lib/Icon";
+
+function HomeShortcuts() {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [title, setTitle] = useState("Activity");
+
+  return (
+    <>
+      <div className="home-shortcuts">
+        {(["Activity", "Messages"] as const).map((name) => (
+          <button key={name} aria-label={name} aria-haspopup="dialog" onClick={() => {
+            setTitle(name);
+            sheet.current?.showModal();
+          }}>
+            <Icon name={name === "Activity" ? "bell" : "message"} size={24} />
+          </button>
+        ))}
+      </div>
+      <dialog ref={sheet} className="shortcut-sheet" aria-labelledby="shortcut-title">
+        <h2 id="shortcut-title">{title}</h2>
+        <p>Coming soon</p>
+        <form method="dialog"><button className="primary">Close</button></form>
+      </dialog>
+    </>
+  );
+}
 
 export default function Home() {
   const { profile, toast } = useSession();
@@ -48,16 +72,34 @@ export default function Home() {
 
   return (
     <>
-      <Scene name="home" />
-      <TopBar title="Home" right={<Link to="/profile" className="chip" aria-label="Your profile and settings"><Avatar name={profile?.display_name || "?"} /><span className="ellipsis">{profile?.display_name || "Profile"}</span></Link>} />
-      <div className="page has-nav">
-        <div className="homehead">
-          <Wordmark size="md" />
-          <Keeper mood="focused" size={112} />
+      <header className="home-landscape">
+        <Scene name="home" />
+        <Link to="/profile" className="profile-link" aria-label="Your profile and settings">
+          <Icon name="person" size={25} />
+          <span className="ellipsis">{profile?.display_name || "Profile"}</span>
+          <Icon name="down" size={16} />
+        </Link>
+        <HomeShortcuts />
+        <Wordmark size="md" tagline />
+        <Keeper mood="focused" size={212} />
+      </header>
+      <main className="page has-nav home-sheet">
+        <div className="rounds-title">
+          <h1>Rounds</h1>
+          <Link to="/rounds">View all <Icon name="next" size={16} /></Link>
         </div>
-        <h2 className="sect">Rounds</h2>
         {/* The round in progress always comes first. */}
         {liveRound && <LiveCard r={liveRound} uid={profile!.id} />}
+        <div className="home-actions">
+          <Link to="/new" className="btn primary big"><Icon name="plus" />New round</Link>
+          <button className="ghost big" aria-expanded={joining} onClick={() => setJoining(!joining)}><Icon name="players" />Join by code</button>
+        </div>
+        {joining && <form className="card row gap" onSubmit={(e) => { e.preventDefault(); if (code.trim()) nav(`/join/${code.trim().toUpperCase()}`); }}>
+          <label htmlFor="joincode" className="sr">Invite code</label>
+          <input id="joincode" placeholder="Invite code" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} className="grow code-sm" />
+          <button className="primary" disabled={code.trim().length < 6}>Join</button>
+        </form>}
+
         {needsProfile && (
           <Link to="/profile" className="notice block">Add your handicap and how friends pay you, so rounds can set strokes and payouts for you.</Link>
         )}
@@ -84,21 +126,11 @@ export default function Home() {
             )}
           </div>
         )}
-        <div className="grid2">
-          <Link to="/new" className={`btn big ${liveRound ? "solid" : "primary"}`}>New round</Link>
-          <button className="ghost big" aria-expanded={joining} onClick={() => setJoining(!joining)}>Join by code</button>
-        </div>
-        {joining && <form className="card row gap" onSubmit={(e) => { e.preventDefault(); if (code.trim()) nav(`/join/${code.trim().toUpperCase()}`); }}>
-          <label htmlFor="joincode" className="sr">Invite code</label>
-          <input id="joincode" placeholder="Invite code" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} className="grow code-sm" />
-          <button className="primary" disabled={code.trim().length < 6}>Join</button>
-        </form>}
-
         {past && past.length > 0 && <PlayAgain r={past[0]} uid={profile!.id} live={liveRound} />}
 
-        <h2>{liveRound ? "Other rounds" : "Your rounds"}</h2>
-        {past == null ? <EmptyState mood="focused" title="Loading your rounds…" /> : past.length === 0 ? (liveRound ? <div className="card muted">No other rounds yet.</div> :
-          <EmptyState title="No rounds yet">Start one with New round, or open the invite link a friend sent you.</EmptyState>
+        {past && past.length > 0 && <h2>Other rounds</h2>}
+        {past == null ? <EmptyState mood="focused" title="Loading your rounds…" /> : past.length === 0 ? (liveRound ? null :
+          <EmptyState title="Shou up.">Start one with New round, or open the invite link a friend sent you.</EmptyState>
         ) : (
           <div className="list">
             {past.slice(0, 5).map((r) => (
@@ -114,9 +146,8 @@ export default function Home() {
             ))}
           </div>
         )}
-        {past && past.some((r) => r.status === "finished") && <Link to="/rounds" className="btn ghost">All past rounds</Link>}
-      </div>
-      <BottomNav active="home" />
+      </main>
+      <BottomNav active="home" roundId={liveRound?.id} />
     </>
   );
 }
@@ -146,22 +177,19 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
   }
   const money = (v: number) => signedMoney(v, currencyOr(d?.round.currency ?? r.currency));
   return (
-    <section className="hero">
+    <section className="live-round">
       <div className="row between">
-        <span className="pill live">Live now</span>
-        {d && <span className="dim small">{d.players.length} players</span>}
-      </div>
-      <div className="min0">
-        <b className="big ellipsis livename">{r.course_name}</b>
-        <span className="dim ellipsis">{r.name}{d ? ` · ${d.players.map((p) => p.name.split(" ")[0]).join(", ")}` : ""}</span>
-      </div>
-      {d && (
-        <div className="grid2">
-          <div className="stat"><div className="k">{hole ? "Hole" : "Holes"}</div><div className="v">{hole ?? "All in"}{hole && <span className="of"> of 18</span>}</div></div>
-          {mine != null && <div className="stat"><div className="k">You so far</div><div className="v">{money(mine)}</div></div>}
+        <div className="min0">
+          <div className="row gap-s"><span className="live-badge">Live</span><b className="ellipsis">{r.name}</b></div>
+          <span className="ellipsis">{r.course_name}</span>
+          {d && <span className="player-count"><Icon name="players" size={18} />{d.players.length} players</span>}
         </div>
-      )}
-      <Link to={`/r/${r.id}?tab=score`} className="btn onhero">Continue scoring</Link>
+        {d && <div className="hole-count">{hole ? "Hole" : "Holes"}<b>{hole ? `${hole} of 18` : "All in"}</b></div>}
+      </div>
+      <div className="resume">
+        {mine != null && <div>You so far<b className="num" data-sign={Math.sign(mine)}>{money(mine)}</b></div>}
+        <Link to={`/r/${r.id}?tab=score`} className="btn primary">Continue scoring <Icon name="next" size={16} /></Link>
+      </div>
     </section>
   );
 }
@@ -181,6 +209,7 @@ function PlayAgain({ r, uid, live }: { r: Round; uid: string; live?: Round }) {
       {d && others.length > 0 && <div className="small">With {others.length <= 4 ? others.join(", ") : `${others.slice(0, 3).join(", ")} and ${others.length - 3} more`}</div>}
       {d && <span className="small muted">{d.games.length ? `${d.games.length} game${d.games.length === 1 ? "" : "s"} from last time to review` : "No games last time"}</span>}
       <Link to={`/new?again=${r.id}`} className="btn ghost big">{live ? "Set up the next round" : "Play again"}</Link>
+      {!live && <span className="small muted">The Shou must go on.</span>}
     </section>
   );
 }
