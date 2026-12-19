@@ -356,6 +356,7 @@ export default function NewRound() {
           </div>
         </div>
 
+            <h2 className="setup-caption">It's Shou-time.</h2>
             <button className="primary big block" disabled={!ok || busy} onClick={create}>{busy ? "Creating…" : "Next: games"}</button>
           </>
         )}

@@ -1355,3 +1355,9 @@ body:has(.in-round > :is(.score-v2, .live-games))::before { background: var(--ja
 .shortcut-sheet h2 { display: block; margin: 0; color: inherit; }
 .shortcut-sheet h2::after { display: none; }
 .shortcut-sheet .primary { width: 100%; }
+
+.round-welcome { pointer-events: none; animation: welcome-fade 300ms 1.8s forwards; }
+@keyframes welcome-fade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .round-welcome { animation: none; } }
+/* Keep opening lines below the round's sticky header on notched phones. */
+.in-round :is(.settle-title, .finishhead) { margin-top: env(safe-area-inset-top); }

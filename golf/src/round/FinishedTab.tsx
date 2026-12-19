@@ -38,6 +38,7 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
         <div className="min0 stack-s">
           <span className="kicker">{allIn ? "Round finished" : "Nearly there"}</span>
           <h2 className="ftitle">{allIn ? "That's the round." : `${rows.filter((x) => x.thru < 18).map((x) => x.p.name).join(", ")} still to finish`}</h2>
+          {allIn && <span className="small muted">Shou up again tomorrow.</span>}
           <span className="small muted">{r.course_name}{r.tee_name ? ` · ${r.tee_name} tees` : ""} · Par {par}</span>
         </div>
       </section>

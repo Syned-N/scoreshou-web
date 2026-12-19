@@ -91,6 +91,7 @@ export default function SettleTab({ d }: { d: RoundData }) {
 
   return (
     <div className="stack">
+      <h2 className="settle-title">Shou me the money.</h2>
       {head ? (
         <section className={`settlehead ${head.kind}`} aria-live="polite">
           <span className="kicker">Settle-up · {cur}</span>
