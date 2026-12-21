@@ -2,7 +2,7 @@ import Icon from "./Icon";
 import { Link } from "react-router-dom";
 import { useSession } from "./session";
 
-/** The round the bottom bar's Players / Games / Score / Settle open from outside a round: the live one, remembered on this phone. */
+/** The round the bottom bar's Players / Games / Score / Results open from outside a round: the live one, remembered on this phone. */
 const KEY = "gs_live_round";
 export function rememberLiveRound(id: string | null) {
   try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch { /* storage blocked */ }
@@ -10,7 +10,7 @@ export function rememberLiveRound(id: string | null) {
 function liveRound(): string | null { try { return localStorage.getItem(KEY); } catch { return null; } }
 
 export type NavTab = "home" | "players" | "games" | "score" | "settle";
-const TABS: [NavTab, string][] = [["home", "Home"], ["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Settle"]];
+const TABS: [NavTab, string][] = [["home", "Home"], ["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Results"]];
 /**
  * One bar on every screen after sign-in. Inside a round the four round tabs switch sections (onPick);
  * elsewhere they open the live round, or say there isn't one.
