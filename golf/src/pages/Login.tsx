@@ -75,7 +75,7 @@ export default function Login() {
           <SocialButtons mode="signin" onError={setSocialErr} onDone={(r) => { setHasSocial(true); if (r.token) adopt(r.token, r.profile as Profile); }} onShown={setHasSocial} />
           {socialErr && <p className="err">{socialErr}</p>}
         </div>
-        <p className="small muted fine">GolfShou keeps score and works out settlements. It never holds or moves money. Players pay each other directly.</p>
+        <p className="small muted fine">GolfShou tracks scores and game points. Check your results with your group.</p>
       </div>
     </div>
   );
