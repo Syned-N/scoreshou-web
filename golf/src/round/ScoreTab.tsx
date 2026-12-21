@@ -21,13 +21,13 @@ function LiveGames({ d }: { d: RoundData }) {
         status = segmentText(overall, d.nameOf(g.config.giver), d.nameOf(g.config.receiver));
       } else if (g.type === "vegas" && g.config.mode !== "free") {
         const { total } = vegasResult(g.config, d.lite, course, d.scores);
-        status = total ? <>{total > 0 ? "Jade" : "Gold"} <b>{signed(Math.abs(total))}</b></> : "Level";
+        status = total ? <>{total > 0 ? "Jade" : "Gold"} <b className="pos">{signed(Math.abs(total))}</b></> : "Level";
       } else {
         const flows = gameFlows(pointGame(g), d.lite, course, d.scores, d.nameOf);
         const leaders = gamePlayers(g).map(id => ({ id, value: flows.reduce((n, f) =>
           n + (f.to === id ? f.amount : f.from === id ? -f.amount : 0), 0) })).sort((a,b) => b.value - a.value);
         const top = leaders[0];
-        status = top?.value > 0 ? <>{leaders.filter(x => x.value === top.value).map(x => d.nameOf(x.id)).join(", ")} <b>{signed(top.value)}</b></> : "Level";
+        status = top?.value > 0 ? <>{leaders.filter(x => x.value === top.value).map(x => d.nameOf(x.id)).join(", ")} <b className="pos">{signed(top.value)}</b></> : "Level";
       }
       return <span key={g.id}><strong>{names[g.type]}</strong>{status}</span>;
     })}</div>

@@ -119,7 +119,7 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (all carried skins)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        1 point per skin{teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (all carried skins)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
@@ -166,7 +166,7 @@ function VegasBody({ cfg, d }: { cfg: VegasConfig; d: RoundData }) {
       <div className="small muted">{cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"}{cfg.flip ? " · birdie flips" : ""}</div>
       <div className={`sg ${mood}`} style={{ marginTop: 8 }}>
         <div className="k"><span>Thru {r.played}</span></div>
-        <div className="v">{r.played === 0 ? "Not started" : lead ? `${lead} +${Math.abs(r.total)}` : "All square"}</div>
+        <div className="v">{r.played === 0 ? "Not started" : lead ? <>{lead} <span className="pos">{signed(Math.abs(r.total))}</span></> : "All square"}</div>
       </div>
       <div className="tbl">
         <div className="tr th vrow"><span>Hole</span><span className="num">{d.nameOf(cfg.teamA[0]).slice(0, 5)}/{d.nameOf(cfg.teamA[1]).slice(0, 5)}</span><span className="num">{d.nameOf(cfg.teamB[0]).slice(0, 5)}/{d.nameOf(cfg.teamB[1]).slice(0, 5)}</span><span className="num">Pts</span></div>
