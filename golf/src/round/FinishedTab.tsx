@@ -1,6 +1,6 @@
 import type { RoundData } from "./RoundPage";
 import { gameFlows, gameLabel, gross, playOrder } from "../engine";
-import { prizeLine } from "./GamesTab";
+import { pointGame } from "./points";
 import Avatar from "../lib/Avatar";
 import GameTag from "../lib/GameTag";
 import { Keeper } from "../lib/brand";
@@ -21,11 +21,9 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
   const allIn = rows.every((x) => x.thru === 18);
   const toPar = (v: number) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
 
-  // Each money game's winner(s): whoever comes out ahead in it. Amounts are left for Settle-up.
   const results = d.course ? d.games.map((g) => {
-    if (g.config.prize) return { g, text: prizeLine(g, d) };
     const by: Record<string, number> = {};
-    gameFlows(g, d.lite, d.course!, d.scores, d.nameOf).forEach((f) => { by[f.to] = (by[f.to] || 0) + f.amount; by[f.from] = (by[f.from] || 0) - f.amount; });
+    gameFlows(pointGame(g), d.lite, d.course!, d.scores, d.nameOf).forEach((f) => { by[f.to] = (by[f.to] || 0) + f.amount; by[f.from] = (by[f.from] || 0) - f.amount; });
     const top = Math.max(0, ...Object.values(by));
     const won = Object.keys(by).filter((id) => top > 0 && Math.abs(by[id] - top) < 0.005);
     return { g, gain: won.length > 0, text: won.length ? `${won.map(d.nameOf).join(" & ")} ${won.length > 1 ? "share it" : "wins"}` : "All square" };
@@ -74,8 +72,7 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
         </>
       )}
 
-      <button className="primary big" onClick={onSettle}>Settle up</button>
-      {d.live && d.isOwner && <span className="small muted">Settle-up shows who pays whom. Finish the round there to lock the transfers.</span>}
+      <button className="primary big" onClick={onSettle}>Round results</button>
     </div>
   );
 }

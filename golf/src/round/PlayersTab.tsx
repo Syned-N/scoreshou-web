@@ -7,8 +7,6 @@ import { gamePlayers } from "../engine";
 import GuestFields, { blankGuest, toGuests, guestsInvalid, hcpError, type GuestRow } from "../lib/GuestFields";
 import Avatar from "../lib/Avatar";
 import { EmptyState } from "../lib/brand";
-import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
-import { CURRENCIES, currencyOr, payLabel, payMethodOf } from "../engine/money";
 
 export default function PlayersTab({ d }: { d: RoundData }) {
   const nav = useNavigate();
@@ -46,7 +44,6 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       </div>
 
       {d.isOwner && d.live && <StartHole d={d} />}
-      {d.isOwner && d.live && <RoundCurrency d={d} />}
 
       <h2>Players</h2>
       {d.players.length <= 1 && (
@@ -61,7 +58,7 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       {d.isOwner && d.live && (
         <div className="card stack">
           <b>Add players</b>
-          <GuestFields rows={guests} onChange={setGuests} first={d.players.length + 1} currency={currencyOr(d.round!.currency)} taken={d.players.map((p) => p.name)} takenIds={d.players.map((p) => p.user_id).filter((x): x is string => !!x)} />
+          <GuestFields rows={guests} onChange={setGuests} first={d.players.length + 1} taken={d.players.map((p) => p.name)} takenIds={d.players.map((p) => p.user_id).filter((x): x is string => !!x)} />
           <button className="primary" onClick={addGuests} disabled={!toGuests(guests).length || guestsInvalid(guests, d.players.map((p) => p.name))}>
             {toGuests(guests).length > 1 ? `Add ${toGuests(guests).length} players` : "Add player"}</button>
         </div>
@@ -74,23 +71,6 @@ export default function PlayersTab({ d }: { d: RoundData }) {
   );
 }
 
-/** The round's currency. Every amount in the round is shown in it; it can change until the round is finished. */
-function RoundCurrency({ d }: { d: RoundData }) {
-  const cur = currencyOr(d.round!.currency);
-  async function set(c: string) {
-    if (c === cur) return;
-    try { await api("PATCH", `/rounds/${d.round!.id}`, { currency: c }); d.reload(); } catch (e) { d.toast(errMsg(e)); }
-  }
-  return (
-    <div className="card stack-s">
-      <label className="lbl" htmlFor="rcur"><b>Round currency</b></label>
-      <select id="rcur" value={cur} onChange={(e) => set(e.target.value)}>
-        {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-      </select>
-      <span className="small muted">Stakes and settle-up are shown in {cur}. Changing it doesn't convert amounts already set.</span>
-    </div>
-  );
-}
 
 function StartHole({ d }: { d: RoundData }) {
   const cur = d.round!.start_hole === 10 ? 10 : 1;
@@ -115,7 +95,6 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
   const [name, setName] = useState(p.name);
   const [hcp, setHcp] = useState(String(p.handicap));
   const [flight, setFlight] = useState(String(p.flight));
-  const [pay, setPay] = useState<PayValue>(() => payFromProfile(p));
   const canEdit = d.isOwner || p.user_id === d.uid;
   const inGames = d.games.filter((g) => gamePlayers(g).includes(p.id)).length;
 
@@ -125,7 +104,6 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
         name: name.trim().slice(0, 40) || p.name,
         handicap: hcp.trim() ? Number(hcp.replace(",", ".")) : 0,
         flight: Math.max(1, Math.min(20, parseInt(flight) || 1)),
-        ...payBody(pay),
       });
       setEdit(false); d.reload();
     } catch (e) { d.toast(errMsg(e)); }
@@ -151,10 +129,9 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
             <input id={`f_${p.id}`} inputMode="numeric" value={flight} onChange={(e) => setFlight(e.target.value)} /></label>
         </div>
         {hcpError(hcp) && <span className="g-err">{hcpError(hcp)}</span>}
-        <PayFields value={pay} onChange={setPay} idp={`pay_${p.id}`} currency={currencyOr(d.round!.currency)} legend={`How ${name.trim() || p.name} is paid`} />
         <span className="small muted">Changing a handicap doesn't change strokes in matches already set up.{d.isOwner && p.user_id && p.user_id !== d.uid ? " Unlink phone lets this player claim their name again from a new phone." : ""}</span>
         <div className="row gap-s">
-          <button className="primary small" onClick={save} disabled={!!hcpError(hcp) || !!payError(pay)}>Save</button>
+          <button className="primary small" onClick={save} disabled={!!hcpError(hcp)}>Save</button>
           <button className="ghost small" onClick={() => setEdit(false)}>Cancel</button>
           {d.isOwner && p.user_id && p.user_id !== d.uid && (
             <button className={`small ${armed === "u" + p.id ? "armed" : "ghost"}`} onClick={unlink}>
@@ -177,8 +154,6 @@ function PlayerRow({ p, d, armed, arm }: { p: RoundPlayer; d: RoundData; armed: 
         <b className="ellipsis">{p.name}{p.user_id === d.uid ? <span className="you">you</span> : <span className={`pstat ${p.user_id ? "acct" : "guest"}`}>{p.user_id ? "✓ Account" : "Guest"}</span>}</b>
         <span className="small muted">hcp {p.handicap} · flight {p.flight}</span>
         <span className="pmeta">
-          <span className={`pill ${payMethodOf(p) ? "" : "bad"}`}>{payMethodOf(p) ? payLabel(payMethodOf(p)) : "Payment not set"}</span>
-          {p.home_currency && <span className="pill">Home {p.home_currency}</span>}
         </span>
       </div>
       {canEdit && <button className="ghost small" onClick={() => setEdit(true)}>Edit</button>}

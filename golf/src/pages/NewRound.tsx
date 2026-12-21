@@ -3,8 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
-import { BLANK, PRESETS, countryOf, siValid } from "../lib/courses";
-import { CURRENCIES, currencyForCountry, currencyForLocale, currencyOr, fmtLength, toUnit, type LengthUnit } from "../engine/money";
+import { BLANK, PRESETS, siValid } from "../lib/courses";
+import { fmtLength, toUnit, type LengthUnit } from "../engine/money";
 import SetupHeader from "../lib/SetupHeader";
 import Avatar from "../lib/Avatar";
 import BottomNav from "../lib/BottomNav";
@@ -54,9 +54,6 @@ export default function NewRound() {
   const againId = params.get("again");
   const [again, setAgain] = useState<{ round: Round; games: number; live: Round | null; changed: boolean } | null>(null);
   const [againState, setAgainState] = useState<"off" | "loading" | "ready" | "failed">(againId ? "loading" : "off");
-  const home = profile?.home_currency || currencyForLocale(navigator.language);
-  const [currency, setCurrency] = useState(home);
-  const [curTouched, setCurTouched] = useState(false);
   const [unit, setUnitRaw] = useState<LengthUnit>(getUnit);
   const setUnit = (u: LengthUnit) => { setUnitRaw(u); saveUnit(u); };
 
@@ -78,7 +75,6 @@ export default function NewRound() {
         pickCourse(draftFrom({ name: r.course_name, par, si, tees: same?.tees ?? [] }, "manual", same?.id ?? null));
         setTee(r.tee_name || ""); setCr(r.course_rating == null ? "" : String(r.course_rating)); setSlope(r.slope == null ? "" : String(r.slope));
         setStart(r.start_hole === 10 ? 10 : 1);
-        if (r.currency) { setCurrency(currencyOr(r.currency)); setCurTouched(true); }
         const me = old.players.find((p) => p.user_id === profile.id) || old.players.find((p) => p.name.trim().toLowerCase() === profile.display_name.trim().toLowerCase());
         if (me) setMyFlight(Number(me.flight) || 1);
         const rows = old.players.filter((p) => p !== me).map((p) => ({ ...blankGuest(String(p.flight || 1)), name: p.name, hcp: String(Number(p.handicap)), user_id: p.user_id }));
@@ -112,8 +108,6 @@ export default function NewRound() {
   }
   function pickCourse(d: Draft) {
     setCourse(d); setTee(""); setCr(""); setSlope("");
-    const c = currencyForCountry(countryOf(d.name));
-    if (c && !curTouched) setCurrency(c);
     if (d.tees.length === 1) chooseTee(d.tees[0]);
   }
 
@@ -165,7 +159,7 @@ export default function NewRound() {
       const r = await api<{ id: string }>("POST", "/rounds", {
         name: name.trim(), played_on: date, course_name: course.name.trim(), par: course.par, si: course.si,
         tee_name: tee.trim() || null, course_rating: rating, slope: sl, tees: course.tees, source: course.siEstimated ? "estimated" : course.source,
-        my_flight: myFlight, guests: list, start_hole: start, currency,
+        my_flight: myFlight, guests: list, start_hole: start,
       });
       toast("Round created. The invite link is on the Players tab.");
       nav(`/r/${r.id}?tab=games&add=1${again ? `&from=${again.round.id}` : ""}`, { replace: true });
@@ -255,10 +249,6 @@ export default function NewRound() {
             <label className="lbl" htmlFor="cname">Course name</label>
             <input id="cname" value={course.name} onChange={(e) => setCourse({ ...course, name: e.target.value })} placeholder="e.g. Larkspur Glen" />
             <span className="small">Par {course.par.reduce((a, b) => a + b, 0)}{lengthNote(course.tees.filter((t) => !tee || t.name === tee), unit)}</span>
-            <label className="lbl" htmlFor="rcurrency"><b>Round currency</b></label>
-            <select id="rcurrency" value={currency} onChange={(e) => { setCurrency(e.target.value); setCurTouched(true); }}>
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-            </select>
             {course.warnings.length > 0 && (
               <div className="notice stack-s">
                 <b>Check these against the card</b>
@@ -339,7 +329,7 @@ export default function NewRound() {
             <label className="small row gap-s">Flight <input id="myflight" type="number" min={1} max={20} className="cell" value={myFlight} onChange={(e) => setMyFlight(Math.max(1, parseInt(e.target.value) || 1))} /></label>
           </div>
           <b>Everyone else</b>
-          <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} currency={currency} />
+          <GuestFields rows={guests} onChange={setGuests} taken={[profile?.display_name || ""]} />
           <p className="small muted">{list.length ? `${list.length + 1} players. ` : ""}Friends tap the invite link and pick their name, so they can score on their own phone. Anyone who never joins stays a guest you score for.</p>
         </div>
 

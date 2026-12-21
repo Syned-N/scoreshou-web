@@ -198,7 +198,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         ? <VegasPick key={g.id} id={g.id} cfg={g.config} d={d} hole={hole} /> : null)}
 
       {doneCount === 18 && <button className="primary big" onClick={toFinished}>See the final scores</button>}
-      <p className="hint">{!live ? "This round is finished. The organiser can reopen it from Settle." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
+      <p className="hint">{!live ? "This round is finished." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} fix={fix} />
     </div>
@@ -255,7 +255,7 @@ function useShots(d: RoundData): ShotMap {
     if (!d.course) return out;
     d.games.forEach((g) => {
       const kind = gameKind(g);
-      const label = g.type === "match" ? `v ${d.nameOf(g.config.giver)}` : kind === "lunch" ? g.config.prize! : { skins: kind === "buggy" ? "Buggy skins" : "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "", target: "", match: "", vegas: "Vegas", sixes: "Sixes", split: "6-Point Split" }[g.type];
+      const label = g.type === "match" ? `v ${d.nameOf(g.config.giver)}` : { skins: kind === "buggy" ? "Buggy skins" : "Skins", stableford: "Stableford", stroke: "Net medal", bonus: "", target: "", match: "", vegas: "Vegas", sixes: "Sixes", split: "6-Point Split" }[g.type];
       Object.entries(gameShots(g, d.lite, d.course!)).forEach(([pid, holes]) => {
         if (!holes.some((h) => h > 0)) return;
         (out[pid] ||= []).push({ label, kind, holes });

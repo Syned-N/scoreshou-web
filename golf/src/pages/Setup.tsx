@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { useSession } from "../lib/session";
 import { api, errMsg } from "../lib/api";
-import { CURRENCIES, currencyForLocale } from "../engine/money";
-import PayFields, { payBody, payError, type PayValue } from "../lib/PayFields";
 import SetupHeader from "../lib/SetupHeader";
 import DistanceUnit from "../lib/DistanceUnit";
 import { TopBar } from "../App";
@@ -18,20 +16,16 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState(profile?.display_name || "");
   const [hcp, setHcp] = useState(profile?.handicap == null ? "" : String(profile.handicap));
-  const [cur, setCur] = useState(() => profile?.home_currency || currencyForLocale(navigator.language));
-  const [pay, setPay] = useState<PayValue>({ method: null, detail: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const hcpBad = hcp.trim() !== "" && !(Number(hcp) >= -10 && Number(hcp) <= 54);
 
-  async function save(withPay: boolean) {
+  async function save() {
     setBusy(true); setErr(null);
     try {
       await api("PATCH", "/me", {
         display_name: name.trim().slice(0, 40) || profile!.display_name,
         handicap: hcp.trim() === "" || hcpBad ? null : Number(hcp),
-        home_currency: cur,
-        ...(withPay && pay.method ? payBody(pay) : {}),
       });
       await refreshProfile();
       setStep(3);
@@ -51,25 +45,19 @@ export default function Setup({ onDone }: { onDone: () => void }) {
             <input id="sname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="nickname" required />
             <label className="lbl" htmlFor="shcp">Handicap index (optional)</label>
             <input id="shcp" inputMode="decimal" value={hcp} aria-invalid={hcpBad} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
-            <DistanceUnit />
             {hcpBad && <p className="err">Handicap is a number from -10 to 54.</p>}
             <button className="primary big" disabled={!name.trim() || hcpBad}>Next</button>
-            <button type="button" className="ghost" disabled={busy} onClick={() => save(false)}>Skip for now</button>
+            <button type="button" className="ghost" disabled={busy} onClick={() => save()}>Skip for now</button>
           </form>
         )}
 
         {step === 2 && (
           <div className="card stack">
-            <PayFields value={pay} onChange={setPay} idp="spay" currency={cur} />
-            <label className="lbl" htmlFor="scur">Home currency</label>
-            <select id="scur" value={cur} onChange={(e) => setCur(e.target.value)}>
-              {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-            </select>
-            <span className="small muted">New rounds start in this currency.</span>
-            <button className="primary big" disabled={busy || !!payError(pay)} onClick={() => save(true)}>{busy ? "Saving…" : "Next"}</button>
+            <DistanceUnit />
+            <button className="primary big" disabled={busy} onClick={() => save()}>{busy ? "Saving…" : "Next"}</button>
             <div className="row between">
               <button className="ghost" disabled={busy} onClick={() => setStep(1)}>Back</button>
-              <button className="ghost" disabled={busy} onClick={() => save(false)}>Skip for now</button>
+              <button className="ghost" disabled={busy} onClick={() => save()}>Skip for now</button>
             </div>
           </div>
         )}
