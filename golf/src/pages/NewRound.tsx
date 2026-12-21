@@ -346,6 +346,7 @@ export default function NewRound() {
           </div>
         </div>
 
+            <h2 className="setup-caption">It's Shou-time.</h2>
             <button className="primary big block" disabled={!ok || busy} onClick={create}>{busy ? "Creating…" : "Next: games"}</button>
           </>
         )}
@@ -366,7 +367,7 @@ function AgainNote({ a, hcp }: { a: { round: Round; games: number; live: Round |
       )}
       <div className="card stack-s again">
         <b>Playing again from {a.round.name}, {when}</b>
-        <span className="small muted">Course, tees, starting hole and players are filled in from that round. Check them, and each handicap, before you go on. Today's date is set. No scores, payments or results come across.</span>
+        <span className="small muted">Course, tees, starting hole and players are filled in from that round. Check them, and each handicap, before you go on. Today's date is set. No scores or results come across.</span>
         {a.changed && <span className="small">Your handicap is now {hcp}. This round uses it.</span>}
         <span className="small muted">{a.games ? `You'll review its ${a.games} game${a.games === 1 ? "" : "s"} next, before any are added.` : "That round had no games. You'll pick games next."}</span>
       </div>

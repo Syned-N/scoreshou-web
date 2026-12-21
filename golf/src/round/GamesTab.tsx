@@ -32,7 +32,7 @@ export default function GamesTab({ d }: { d: RoundData }) {
       </div>
       {adding && <AddGame d={d} done={() => setAdding(false)} />}
       {games.length === 0 && !adding && (
-        <div className="card muted">No games yet. Tap “Add a game” to set up match play, skins, buggy skins, Vegas, Sixes, 6-Point Split, birdies or a points pot.</div>
+        <div className="card muted">No games yet. Tap “Add a game” to set up match play, skins, buggy skins, Vegas, Sixes, 6-Point Split, birdies, targets, Stableford or net medal.</div>
       )}
       {games.map((g) => <GameCard key={g.id} g={g} d={d} />)}
     </div>
@@ -119,7 +119,7 @@ function SkinsBody({ cfg, d }: { cfg: SkinsConfig; d: RoundData }) {
   return (
     <>
       <div className="small muted">
-        {teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (whole pot)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
+        {teams ? " · best ball per buggy" : ""}{cfg.boost ? ` · birdie ×${cfg.boost.birdie}, eagle ×${cfg.boost.eagle}${cfg.carryover ? (cfg.boost.scope === "pot" ? " (all carried skins)" : " (this hole only)") : ""}` : ""} · {cfg.net ? (cfg.custom ? "net, strokes set by the group" : `net, ${cfg.allowance}%${cfg.basis === "low" ? " off the low man" : ""}`) : "gross"} · {cfg.carryover ? "carryovers" : "no carryovers"}
       </div>
       <div className="strip" aria-label="Skins by hole">
         {r.holes.map((h) => (
@@ -391,16 +391,16 @@ function LastGames({ d, done }: { d: RoundData; done: () => void }) {
 }
 
 const TILES: [Kind, string, string][] = [
-  ["match", "Match play", "One v one. Front, back and overall."],
+  ["match", "Nassau match play", "One v one. Front, back and overall."],
   ["skins", "Skins", "Win the hole outright, win the skin."],
   ["buggy", "Buggy skins", "Best ball in each buggy plays."],
   ["vegas", "Vegas", "2 v 2. Your two scores make a number."],
   ["sixes", "Sixes (Partners)", "4 players. New partner every 6 holes."],
   ["split", "6-Point Split", "3 players. 6 points a hole: 4-2-0."],
-  ["bonus", "Birdies", "Paid for every real birdie and eagle."],
+  ["bonus", "Birdies", "Points for every gross birdie and eagle."],
   ["target", "Target score", "Beat your own target for each nine."],
-  ["stableford", "Stableford", "Most points takes the pot."],
-  ["stroke", "Net medal", "Lowest net score takes the pot."],
+  ["stableford", "Stableford", "Most points wins."],
+  ["stroke", "Net medal", "Lowest net score wins."],
 ];
 
 
@@ -560,7 +560,7 @@ function MatchForm({ d, done }: { d: RoundData; done: () => void }) {
         </select>
         <button onClick={bulk}>Add all pairs</button>
       </div>
-      <span className="small muted">Strokes from handicap gaps, stakes as above. Delete any pair that isn't playing.</span>
+      <span className="small muted">Strokes from handicap gaps. Delete any pair that isn't playing.</span>
       </More>
     </>
   );
@@ -706,7 +706,7 @@ function SkinsForm({ d, done, buggies = false }: { d: RoundData; done: () => voi
           </div>
           {carry && (
             <div className="seg" role="group" aria-label="What gets multiplied">
-              <button aria-pressed={scope === "pot"} onClick={() => setScope("pot")}>Whole pot</button>
+              <button aria-pressed={scope === "pot"} onClick={() => setScope("pot")}>All carried skins</button>
               <button aria-pressed={scope === "hole"} onClick={() => setScope("hole")}>This hole only</button>
             </div>
           )}
@@ -943,7 +943,7 @@ function TargetForm({ d, done }: { d: RoundData; done: () => void }) {
         </div>
       )}
       {a && b && a !== b && !(tOk(a) && tOk(b)) && <p className="err">Targets are gross scores for nine holes, between 27 and 99.</p>}
-      <button className="primary big" disabled={!ready} onClick={save}>Add target bet</button>
+      <button className="primary big" disabled={!ready} onClick={save}>Add target game</button>
     </>
   );
 }

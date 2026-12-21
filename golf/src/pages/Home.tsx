@@ -102,7 +102,7 @@ export default function Home() {
 
         {past && past.length > 0 && <h2>Other rounds</h2>}
         {past == null ? <EmptyState mood="focused" title="Loading your rounds…" /> : past.length === 0 ? (liveRound ? null :
-          <EmptyState title="No rounds yet">Start one with New round, or open the invite link a friend sent you.</EmptyState>
+          <EmptyState title="Shou up.">Start one with New round, or open the invite link a friend sent you.</EmptyState>
         ) : (
           <div className="list">
             {past.slice(0, 5).map((r) => (
@@ -176,6 +176,7 @@ function PlayAgain({ r, uid, live }: { r: Round; uid: string; live?: Round }) {
       {d && others.length > 0 && <div className="small">With {others.length <= 4 ? others.join(", ") : `${others.slice(0, 3).join(", ")} and ${others.length - 3} more`}</div>}
       {d && <span className="small muted">{d.games.length ? `${d.games.length} game${d.games.length === 1 ? "" : "s"} from last time to review` : "No games last time"}</span>}
       <Link to={`/new?again=${r.id}`} className="btn ghost big">{live ? "Set up the next round" : "Play again"}</Link>
+      {!live && <span className="small muted">The Shou must go on.</span>}
     </section>
   );
 }

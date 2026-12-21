@@ -10,7 +10,7 @@ export const SETUP_KEY = "gs_setup";
 export const setupPending = () => { try { return localStorage.getItem(SETUP_KEY) === "1"; } catch { return false; } };
 const setupDone = () => { try { localStorage.removeItem(SETUP_KEY); } catch { /* storage blocked */ } };
 
-/** Create your profile: 1 Name, 2 Settlement, 3 Done. Everything here can be skipped and changed later in Profile. */
+/** Create your profile: 1 Name, 2 Distance, 3 Done. Everything here can be skipped and changed later in Profile. */
 export default function Setup({ onDone }: { onDone: () => void }) {
   const { profile, refreshProfile } = useSession();
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -66,7 +66,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         {step === 3 && (
           <div className="card stack">
             <b>You're set, {profile?.display_name}.</b>
-            <span className="small muted">Change any of this in Profile. GolfShou never holds or moves money: friends pay each other directly.</span>
+            <span className="small muted">Change any of this in Profile.</span>
             <button className="primary big" onClick={finish}>Go to Home</button>
           </div>
         )}

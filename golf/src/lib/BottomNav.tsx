@@ -9,8 +9,8 @@ export function rememberLiveRound(id: string | null) {
 }
 function liveRound(): string | null { try { return localStorage.getItem(KEY); } catch { return null; } }
 
-export type NavTab = "home" | "players" | "games" | "score" | "settle";
-const TABS: [NavTab, string][] = [["home", "Home"], ["players", "Players"], ["games", "Games"], ["score", "Score"], ["settle", "Results"]];
+export type NavTab = "home" | "players" | "games" | "score" | "results";
+const TABS: [NavTab, string][] = [["home", "Home"], ["players", "Players"], ["games", "Games"], ["score", "Score"], ["results", "Results"]];
 /**
  * One bar on every screen after sign-in. Inside a round the four round tabs switch sections (onPick);
  * elsewhere they open the live round, or say there isn't one.
