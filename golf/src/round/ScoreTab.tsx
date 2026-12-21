@@ -1,11 +1,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RoundData } from "./RoundPage";
-import { gross, gameShots, playOrder, skinsResult, vegasFour, vegasPairs, type VegasConfig } from "../engine";
+import { carries, names, signed, pointGame } from "./points";
+import { gameFlows, gamePlayers, matchSegments, segmentText, vegasResult, gross, gameShots, playOrder, skinsResult, vegasFour, vegasPairs, type VegasConfig } from "../engine";
 import { api, errMsg } from "../lib/api";
 import Avatar from "../lib/Avatar";
 import { Keeper } from "../lib/brand";
 import { useSearchParams } from "react-router-dom";
 import GameTag, { gameKind, type GameKind } from "../lib/GameTag";
+
+function LiveGames({ d }: { d: RoundData }) {
+  if (!d.games.length || !d.course) return null;
+  const course = d.course;
+  return <section className="live-summary">
+    <strong>Live games</strong>
+    <div>{d.games.map(g => {
+      let status;
+      if (g.type === "skins") status = carries(d, g.config) + " carried";
+      else if (g.type === "match") {
+        const overall = matchSegments(g.config, course, d.scores)[2];
+        status = segmentText(overall, d.nameOf(g.config.giver), d.nameOf(g.config.receiver));
+      } else if (g.type === "vegas" && g.config.mode !== "free") {
+        const { total } = vegasResult(g.config, d.lite, course, d.scores);
+        status = total ? <>{total > 0 ? "Jade" : "Gold"} <b>{signed(Math.abs(total))}</b></> : "Level";
+      } else {
+        const flows = gameFlows(pointGame(g), d.lite, course, d.scores, d.nameOf);
+        const leaders = gamePlayers(g).map(id => ({ id, value: flows.reduce((n, f) =>
+          n + (f.to === id ? f.amount : f.from === id ? -f.amount : 0), 0) })).sort((a,b) => b.value - a.value);
+        const top = leaders[0];
+        status = top?.value > 0 ? <>{leaders.filter(x => x.value === top.value).map(x => d.nameOf(x.id)).join(", ")} <b>{signed(top.value)}</b></> : "Level";
+      }
+      return <span key={g.id}><strong>{names[g.type]}</strong>{status}</span>;
+    })}</div>
+  </section>;
+}
+
+function teams(d: RoundData, id: string, hole: number) {
+  const labels = d.games.flatMap(g => {
+    if (g.type === "vegas") {
+      const pair = vegasPairs(g.config, hole);
+      if (pair?.A.includes(id)) return ["Jade"];
+      if (pair?.B.includes(id)) return ["Gold"];
+    }
+    if (g.type === "skins" && g.config.teams) {
+      const index = g.config.teams.findIndex(group => group.includes(id));
+      if (index >= 0) return ["Buggy " + (index + 1)];
+    }
+    return [];
+  });
+  return [...new Set(labels)].join(" · ");
+}
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -27,7 +70,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
     const open = d.course ? playOrder(d.course).find((h) => mine.some((p) => gross(scores, p.id, h) == null)) : undefined;
     return open != null ? open + 1 : startHole;
   });
-  const [sel, setSel] = useState<string | null>(null);   // player whose score picker is open
+  const [sel, setSel] = useState<string | null>(null);   // highlighted player
   const [, setSp] = useSearchParams();
   const toFinished = () => { setSp({ tab: "done" }, { replace: true }); window.scrollTo(0, 0); };
   const [mode, setMode] = useState<"auto" | "low" | "high">("auto"); // which scores the picker shows
@@ -64,13 +107,6 @@ export default function ScoreTab({ d }: { d: RoundData }) {
   const word = (v: number | null) => (v == null ? "" : v === 1 ? "Hole in one" : v - par <= -2 ? "Eagle" : v - par === -1 ? "Birdie" : v - par === 0 ? "Par" : v - par === 1 ? "Bogey" : v - par === 2 ? "Double bogey" : `${v - par} over`);
   const doneCount = order.filter((h) => holeDone(h)).length;
   const lastHole = (order[17] ?? 17) + 1;
-  // Running score against par over the holes this player has a score on.
-  const toPar = (pid: string) => {
-    let t = 0, n = 0;
-    for (let h = 0; h < 18; h++) { const v = gross(scores, pid, h); if (v != null) { t += v - round!.par[h]; n++; } }
-    return n ? <><span className={t > 0 ? "neg" : t < 0 ? "pos" : ""}>{t === 0 ? "Level" : t > 0 ? `+${t}` : t}</span> thru {n}</> : "";
-  };
-
   function pick(pid: string, v: number) {
     const wasDone = holeDone(i);
     const prev = gross(scores, pid, i);
@@ -162,32 +198,43 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         )}
       </div>
 
+      <LiveGames d={d} />
       <div className="prows">
         {group.map((p) => {
           const v = gross(scores, p.id, i);
           const here = (shots[p.id] || []).filter((x) => x.holes[i] > 0);
           const open = live && sel === p.id;
-          const showHigh = open && (mode === "high" || (mode === "auto" && v != null && v > par + 2));
-          const nums = showHigh ? [3, 4, 5, 6, 7, 8].map((o) => par + o) : [-2, -1, 0, 1, 2].map((o) => par + o).filter((n) => n >= 1);
+          const expanded = open && mode !== "auto";
+          const team = teams(d, p.id, i);
+          const running = (scores[p.id] || []).reduce<number>((sum, n) => sum + (n ?? 0), 0);
+          const extra = mode === "low" ? [1, 2] : Array.from({ length: par + 2 }, (_, k) => k + 7);
+          const numberButton = (n: number) => <button key={n} className={n === v ? "on" : n === par ? "par" : ""}
+            aria-label={`${n}, ${word(n)}`} aria-pressed={n === v} onClick={() => pick(p.id, n)}>{n}</button>;
+          const toggle = (next: "low" | "high") => {
+            setSel(p.id);
+            setMode(open && mode === next ? "auto" : next);
+          };
           return (
             <div className={`prow2 ${open ? "open" : ""} ${v != null && !open ? "in" : ""}`} key={p.id}>
               <button className="head" disabled={!live} aria-expanded={open} onClick={() => { setMode("auto"); setSel(open ? null : p.id); }}>
                 <Avatar name={p.name} />
                 <span className="grow min0">
                   <span className="nm">{p.name}{p.id === meId && <span className="you">you</span>}</span>
-                  <span className="sub">{open && <b className="now">Scoring now</b>}{[open ? "" : v != null ? "" : "Not in yet", v != null ? word(v) : "", toPar(p.id)].filter(Boolean).map((t, k) => <span key={k}>{open || k > 0 ? " · " : ""}{t}</span>)}{here.length > 0 && <span className="sr">. Gets a shot in: {here.map((x) => x.label).join(", ")}</span>}</span>
+                  <span className="sub">{[team, v != null ? word(v) : ""].filter(Boolean).join(" · ")}{here.length > 0 && <span className="sr">. Gets a shot in: {here.map((x) => x.label).join(", ")}</span>}</span>
                   {here.length > 0 && <span className="gtags" aria-hidden="true">{here.map((x, k) => <GameTag key={k} kind={x.kind} size="mini" label={x.holes[i] > 1 ? `${x.label} ×${x.holes[i]}` : x.label} />)}</span>}
                 </span>
+                <span className="running"><b>{running || "–"}</b>Gross</span>
                 <span className={`sc ${cls(v)} ${fix && fix.hole === hole && fix.pid === p.id ? "changed" : ""}`} aria-live="polite">{v ?? "–"}</span>
               </button>
-              {open && (
+              {live && (
                 <>
-                  <div className="picks" role="group" aria-label={`${p.name}'s score`} style={{ gridTemplateColumns: `repeat(${nums.length + 1}, minmax(0, 1fr))` }}>
-                    {showHigh && <button className="alt" aria-label="Lower scores" onClick={() => setMode("low")}>‹</button>}
-                    {nums.map((n) => <button key={n} className={n === v ? "on" : n === par ? "par" : ""} aria-label={`${n}, ${word(n)}`} onClick={() => pick(p.id, n)}>{n}</button>)}
-                    {!showHigh && <button className="alt" aria-label={`${par + 3} or more`} onClick={() => setMode("high")}>{par + 3}+</button>}
+                  <div className="picks" role="group" aria-label={`${p.name}'s score`}>
+                    <button className="alt" aria-expanded={open && mode === "low"} onClick={() => toggle("low")}>1–2</button>
+                    {[3, 4, 5, 6].map(numberButton)}
+                    <button className="alt" aria-expanded={open && mode === "high"} onClick={() => toggle("high")}>7+</button>
+                    {expanded && extra.map(numberButton)}
                   </div>
-                  {v != null && <button className="ghost small clearhole" onClick={() => setScore(p.id, hole, null)}>Clear {p.name}'s score</button>}
+                  {open && v != null && <button className="ghost small clearhole" onClick={() => setScore(p.id, hole, null)}>Clear {p.name}'s score</button>}
                 </>
               )}
             </div>
@@ -198,7 +245,7 @@ export default function ScoreTab({ d }: { d: RoundData }) {
         ? <VegasPick key={g.id} id={g.id} cfg={g.config} d={d} hole={hole} /> : null)}
 
       {doneCount === 18 && <button className="primary big" onClick={toFinished}>See the final scores</button>}
-      <p className="hint">{!live ? "This round is finished." : holeDone(i) ? "Hole complete. Tap a player to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
+      <p className="hint">{!live ? "This round is finished." : holeDone(i) ? "Hole complete. Tap a number to change a score." : "Tap a score. Par is the dark one. It moves on when everyone is in."}</p>
 
       <Card d={d} hole={hole} onPick={setHole} shots={shots} group={group} fix={fix} />
     </div>
