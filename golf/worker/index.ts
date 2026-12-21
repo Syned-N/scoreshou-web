@@ -681,7 +681,8 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
   const mine = settleRound(st.games as unknown as GameRow[], lite, course, scores, (id) => names.get(id) || "?", currencyOr(round.currency));
 
   const sent = (Array.isArray(body.transfers) ? body.transfers : []).map((x: { from?: unknown; to?: unknown; amount?: unknown }) => ({ from: String(x?.from), to: String(x?.to), amount: Number(x?.amount) }));
-  const off = netMismatch(sent, mine.transfers, lite.map((p) => p.id));
+  // Money-free phones send no transfers, so there is nothing to compare.
+  const off = MONEY_FREE ? [] : netMismatch(sent, mine.transfers, lite.map((p) => p.id));
   if (off.length) fail(409, `The amounts on this phone don't match the saved scores (${off.map((id) => names.get(id) || "?").join(", ")}). Wait a few seconds for scores to save, then tap Finish again.`);
 
   const t = now();
