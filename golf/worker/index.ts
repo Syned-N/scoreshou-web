@@ -141,8 +141,19 @@ interface User { id: string; display_name: string; handicap: number | null; payn
 /** How a player is paid. paynow keeps its own column (older rows and the PayNow QR); bank and link details go in pay_detail. */
 interface Pay { paynow: string | null; pay_method: PayMethod | null; pay_detail: string | null }
 const NO_PAY: Pay = { paynow: null, pay_method: null, pay_detail: null };
+/** D-031: GolfShou is money-free. No payment details in or out, no transfers stored, no currency. Old rows stay in D1 untouched until counsel advises. */
+const MONEY_FREE = true;
+/** Keys that must never leave the server while MONEY_FREE is on. */
+const MONEY_KEYS = new Set(["paynow", "pay_method", "pay_detail", "home_currency", "currency", "payments", "my_net", "money", "transfers"]);
+function scrub(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(scrub);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => !MONEY_KEYS.has(k)).map(([k, x]) => [k, scrub(x)]));
+  return v;
+}
 /** Reads pay_method and pay_detail (or an older client's bare paynow) from a request body. undefined = not sent. */
 function payIn(b: { pay_method?: unknown; pay_detail?: unknown; paynow?: unknown } | null | undefined): Pay | undefined {
+  // Money-free since 21 Dec 2026 (D-031): payment details are no longer taken from any request.
+  if (MONEY_FREE) return undefined;
   if (!b || (b.pay_method === undefined && b.paynow === undefined)) return undefined;
   if (b.pay_method === undefined || b.pay_method === null || b.pay_method === "") {
     const pn = str(b.paynow, 20, "PayNow", false);
@@ -243,7 +254,7 @@ async function knownAccounts(env: Env, me: User, list: GuestIn[], already: Set<s
       "SELECT u.paynow, u.pay_method, u.pay_detail FROM round_players a JOIN round_players b ON a.round_id = b.round_id JOIN users u ON u.id = b.user_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1")
       .bind(me.id, uid).first<Pay>()
       ?? fail(403, "You can only add an account you've played a round with. Send them the invite link instead.");
-    out.set(uid, payOf(ok));
+    out.set(uid, MONEY_FREE ? NO_PAY : payOf(ok));
   }
   return out;
 }
@@ -391,7 +402,7 @@ on("PATCH", "/api/me", async ({ req, env, body }) => {
   await env.DB.prepare("UPDATE users SET display_name = ?, handicap = ?, paynow = ?, pay_method = ?, pay_detail = ?, home_currency = ? WHERE id = ?")
     .bind(name, hcp, pay.paynow, pay.pay_method, pay.pay_detail, cur, me.id).run();
   // Fill the method into live rounds where this player hasn't set one yet, so payouts work straight away.
-  if (pay.pay_method) await env.DB.prepare(
+  if (!MONEY_FREE && pay.pay_method) await env.DB.prepare(
     `UPDATE round_players SET paynow = ?, pay_method = ?, pay_detail = ? WHERE user_id = ? AND paynow IS NULL AND pay_method IS NULL AND round_id IN (SELECT id FROM rounds WHERE status = 'live')`)
     .bind(pay.paynow, pay.pay_method, pay.pay_detail, me.id).run();
   return { id: me.id, display_name: name, handicap: hcp, ...pay, home_currency: cur };
@@ -436,12 +447,12 @@ on("GET", "/api/stats", async ({ req, env }) => {
   const by = new Map<string, number[]>();
   nets.results.forEach((r) => { const c = currencyOr(r.currency); by.set(c, [...(by.get(c) || []), Number(r.net) || 0]); });
   return {
-    rounds: v.length, won: v.filter((n) => n > 0).length, lost: v.filter((n) => n < 0).length,
-    money: [...by].map(([currency, xs]) => ({
+    rounds: v.length, won: MONEY_FREE ? 0 : v.filter((n) => n > 0).length, lost: MONEY_FREE ? 0 : v.filter((n) => n < 0).length,
+    money: MONEY_FREE ? [] : [...by].map(([currency, xs]) => ({
       currency, rounds: xs.length, net: round2(xs.reduce((a, b) => a + b, 0)),
       best: round2(Math.max(...xs)), worst: round2(Math.min(...xs)),
     })).sort((a, b) => b.rounds - a.rounds),
-    prizes: Object.values(tally),
+    prizes: MONEY_FREE ? [] : Object.values(tally),
   };
 });
 
@@ -511,7 +522,7 @@ on("PATCH", "/api/rounds/:id", async ({ req, env, params, body }) => {
     if (body.start_hole !== 1 && body.start_hole !== 10) fail(400, "Start on hole 1 or 10");
     stmts.push(env.DB.prepare("UPDATE rounds SET start_hole = ? WHERE id = ?").bind(body.start_hole, r.id));
   }
-  if (body.currency !== undefined) {
+  if (!MONEY_FREE && body.currency !== undefined) {
     if (!isCurrency(body.currency)) fail(400, "Pick a currency from the list");
     needLive(r); // finished rounds keep the currency their transfers were saved in
     stmts.push(env.DB.prepare("UPDATE rounds SET currency = ? WHERE id = ?").bind(body.currency, r.id));
@@ -677,9 +688,9 @@ on("POST", "/api/rounds/:id/finalize", async ({ req, env, params, body }) => {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM payments WHERE round_id = ?").bind(r.id),
     env.DB.prepare("DELETE FROM prizes WHERE round_id = ?").bind(r.id),
-    ...mine.transfers.map((x) => env.DB.prepare("INSERT INTO payments (id, round_id, from_player, to_player, amount, status, created_at) VALUES (?,?,?,?,?,'pending',?)")
+    ...(MONEY_FREE ? [] : mine.transfers).map((x) => env.DB.prepare("INSERT INTO payments (id, round_id, from_player, to_player, amount, status, created_at) VALUES (?,?,?,?,?,'pending',?)")
       .bind(uuid(), r.id, x.from, x.to, x.amount, t)),
-    ...mine.prizes.slice(0, 30).map((x) => env.DB.prepare("INSERT INTO prizes (id, round_id, prize, buyers, winners, created_at) VALUES (?,?,?,?,?,?)")
+    ...(MONEY_FREE ? [] : mine.prizes).slice(0, 30).map((x) => env.DB.prepare("INSERT INTO prizes (id, round_id, prize, buyers, winners, created_at) VALUES (?,?,?,?,?,?)")
       .bind(uuid(), r.id, x.prize.slice(0, 24), JSON.stringify(x.buyers), JSON.stringify(x.winners), t)),
     env.DB.prepare("UPDATE rounds SET status = 'finished' WHERE id = ?").bind(r.id),
     bump(env, r.id),
@@ -703,6 +714,7 @@ on("POST", "/api/rounds/:id/reopen", async ({ req, env, params }) => {
 });
 
 on("POST", "/api/payments/:id/status", async ({ req, env, params, body }) => {
+  if (MONEY_FREE) fail(410, "GolfShou no longer tracks payments.");
   const me = await auth(req, env);
   const pay = await env.DB.prepare(
     `SELECT pm.id, pm.round_id, pm.status, f.user_id AS payer, t.user_id AS payee FROM payments pm
@@ -768,7 +780,7 @@ on("POST", "/api/join/:code", async ({ req, env, params, body }) => {
   if (await env.DB.prepare("SELECT 1 FROM round_players WHERE round_id = ? AND user_id = ?").bind(r.id, me.id).first()) return { id: r.id };
   if (body.player) {
     // The organiser may already have set how this guest is paid; keep that, otherwise bring the account's own.
-    const mine = payOf(me);
+    const mine = MONEY_FREE ? NO_PAY : payOf(me);
     const res = await env.DB.prepare(
       `UPDATE round_players SET user_id = ?1,
           paynow = CASE WHEN pay_method IS NULL AND paynow IS NULL THEN ?2 ELSE paynow END,
@@ -782,7 +794,7 @@ on("POST", "/api/join/:code", async ({ req, env, params, body }) => {
     // After the round, people may still claim their own player (to mark transfers paid or received), but nobody new joins.
     if (r.status !== "live") fail(409, "This round is finished, so new players can't join. If you played, pick your name from the list.");
     const name = body.name ? str(body.name, 40, "Name")! : me.display_name;
-    await env.DB.batch([guestRow(env, r.id, { name, handicap: me.handicap ?? 0, flight: 1 }, me.id, payOf(me)), bump(env, r.id)]);
+    await env.DB.batch([guestRow(env, r.id, { name, handicap: me.handicap ?? 0, flight: 1 }, me.id, MONEY_FREE ? NO_PAY : payOf(me)), bump(env, r.id)]);
   }
   return { id: r.id };
 });
@@ -991,7 +1003,7 @@ export default {
           try { body = text ? JSON.parse(text) : {}; } catch { fail(400, "Bad JSON"); }
         }
         const out = await h({ req, env, params: m.slice(1).map(decodeURIComponent), body, url });
-        return out instanceof Response ? out : json(out);
+        return out instanceof Response ? out : json(MONEY_FREE ? scrub(out) : out);
       }
       return json({ error: "Not found" }, 404);
     } catch (e) {
