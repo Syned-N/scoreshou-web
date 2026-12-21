@@ -6,10 +6,9 @@ import GameTag from "../lib/GameTag";
 import { Keeper } from "../lib/brand";
 
 /**
- * After the last hole, before settle-up: final scores and who won each game. No money on this screen,
- * so the Keeper (celebrating) never sits next to an amount. Settle-up is one tap away.
+ * Final scores and game winners after the last hole.
  */
-export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: () => void }) {
+export default function FinishedTab({ d, onResults }: { d: RoundData; onResults: () => void }) {
   const r = d.round!;
   const par = r.par.reduce((a, b) => a + b, 0);
   const order = d.course ? playOrder(d.course) : [];
@@ -73,7 +72,7 @@ export default function FinishedTab({ d, onSettle }: { d: RoundData; onSettle: (
         </>
       )}
 
-      <button className="primary big" onClick={onSettle}>Round results</button>
+      <button className="primary big" onClick={onResults}>Round results</button>
     </div>
   );
 }

@@ -48,7 +48,7 @@ export default function PlayersTab({ d }: { d: RoundData }) {
       <h2>Players</h2>
       {d.players.length <= 1 && (
         <EmptyState title="No players yet" mood="curious">
-          {d.isOwner && d.live ? "Share the invite link above, or add guests below and pick how each one is paid." : "Waiting for the organiser to add the group."}
+          {d.isOwner && d.live ? "Share the invite link above, or add guests below." : "Waiting for the organiser to add the group."}
         </EmptyState>
       )}
       <div className="card">

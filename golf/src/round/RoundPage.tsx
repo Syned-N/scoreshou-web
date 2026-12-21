@@ -20,9 +20,9 @@ export type RoundData = ReturnType<typeof useRound> & {
   toast: (m: string) => void;
 };
 
-type Tab = "players" | "games" | "score" | "settle" | "done";
+type Tab = "players" | "games" | "score" | "results" | "done";
 // "done" is Round finished: reached from Score after the last hole, not from the bar.
-const ROUND_TABS: Tab[] = ["players", "games", "score", "settle", "done"];
+const ROUND_TABS: Tab[] = ["players", "games", "score", "results", "done"];
 
 // A local welcome only. Never write to the round or replace a sync message.
 const welcomed = new Set<string>();
@@ -45,7 +45,7 @@ function RoundWelcome({ roundId }: { roundId: string }) {
 export default function RoundPage() {
   const { id = "" } = useParams();
   const [sp, setSp] = useSearchParams();
-  const tabParam = sp.get("tab");
+  const tabParam = sp.get("tab") === "settle" ? "results" : sp.get("tab");
   const { profile, toast } = useSession();
   const onErr = useCallback((m: string) => toast(m), [toast]);
   const R = useRound(id, onErr);
@@ -70,7 +70,7 @@ export default function RoundPage() {
   const tab = (ROUND_TABS as string[]).includes(tabParam || "") ? tabParam as Tab : (firstTab.current || "games") as Tab;
   // The bottom bar's round tabs open this round from Home while it's live.
   useEffect(() => { if (R.round?.status === "live") rememberLiveRound(R.round.id); }, [R.round?.status, R.round?.id]);
-  if (!R.loaded) return <><TopBar title="Round" back="/" /><div className="page">{tab === "settle" ? <span className="muted">Loading the round…</span> : <EmptyState mood="focused" title="Loading the round…">Scores and games come in a moment.</EmptyState>}</div></>;
+  if (!R.loaded) return <><TopBar title="Round" back="/" /><div className="page">{tab === "results" ? <span className="muted">Loading the round…</span> : <EmptyState mood="focused" title="Loading the round…">Scores and games come in a moment.</EmptyState>}</div></>;
   if (R.error || !R.round) return <><TopBar title="Round" back="/" /><div className="page"><div className="card">{R.error || "Round not found."}</div></div></>;
 
   const r = R.round;
@@ -94,9 +94,9 @@ export default function RoundPage() {
       <main className="page in-round">
         {tab === "score" && <ScoreTab d={data} />}
         {tab === "games" && <GamesTab d={data} />}
-        {tab === "settle" && <ResultsTab d={data} />}
+        {tab === "results" && <ResultsTab d={data} />}
         {tab === "players" && <PlayersTab d={data} />}
-        {tab === "done" && <FinishedTab d={data} onSettle={() => { setSp({ tab: "settle" }, { replace: true }); window.scrollTo(0, 0); }} />}
+        {tab === "done" && <FinishedTab d={data} onResults={() => { setSp({ tab: "results" }, { replace: true }); window.scrollTo(0, 0); }} />}
       </main>
       <BottomNav active={tab === "done" ? "score" : tab} roundId={r.id} onPick={(k) => {
         if (k === "home") return;
