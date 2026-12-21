@@ -1380,3 +1380,13 @@ body:has(.in-round > :is(.score-v2, .live-games))::before { background: var(--ja
 .prows .picks .alt { font-size:16px; }
 .prows .running { display:grid; font-size:12px; text-align:right; }
 .prows .running b { font-size:20px; }
+
+/* Keep the Results header and its controls below the inset on edge-to-edge screens. */
+body:has(.in-round > .results)::before { background:var(--jade); }
+.topbar:has(+ .in-round > .results) { margin-top:env(safe-area-inset-top); }
+.topbar:has(+ .in-round > .results) :is(.back,.infochip), .results :is(button,.btn) { min-height:48px; }
+.page.in-round:has(> .results) { padding-top:16px; }
+.results .pos, .live-summary .pos { color:var(--gain); }
+.results .neg { color:var(--loss); }
+.live-summary .pos { background:var(--s1); border-radius:6px; padding:0 4px; }
+.tbl .tr:is(.vrow2,.srow) { grid-template-columns:minmax(0,1fr) auto; }

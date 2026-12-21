@@ -6,7 +6,7 @@ import { carries, names, opponentRows, pointGame, signed } from "./points";
 import type { RoundData } from "./RoundPage";
 
 function Points({ n }: { n: number }) {
-  return <b>{signed(n)}</b>;
+  return <b className={n > 0 ? "pos" : n < 0 ? "neg" : ""}>{signed(n)}</b>;
 }
 
 function GameResult({ d, game }: { d: RoundData; game: GameRow }) {
