@@ -1223,3 +1223,10 @@ body:has(.heritage-form) .tabbar::before {
 }
 .heritage-form .setup-caption strong { overflow-wrap: anywhere; min-width: 0; }
 .heritage-form .card input:not([type=checkbox],[type=radio]), .heritage-form select { max-width: 100%; }
+.results .card { padding:16px; border-radius:16px; line-height:1.5; }
+.results .gross-total { font-size:36px; }
+.results .pair + .pair { border-top:1px solid var(--gold); margin-top:12px; padding-top:12px; }
+.results .linerow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0; }
+.result-switch { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+.result-switch button { min-height:48px; background:#f6f5ef; color:#10382b; }
+.result-switch button[aria-pressed=true] { background:#10382b; color:#f6f5ef; border:1px solid #b89a5e; }

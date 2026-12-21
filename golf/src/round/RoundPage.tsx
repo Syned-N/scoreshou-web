@@ -5,7 +5,7 @@ import { useRound } from "../lib/useRound";
 import { TopBar } from "../App";
 import ScoreTab from "./ScoreTab";
 import GamesTab from "./GamesTab";
-import SettleTab from "./SettleTab";
+import ResultsTab from "./ResultsTab";
 import PlayersTab from "./PlayersTab";
 import FinishedTab from "./FinishedTab";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
@@ -77,7 +77,7 @@ export default function RoundPage() {
       <main className="page in-round">
         {tab === "score" && <ScoreTab d={data} />}
         {tab === "games" && <GamesTab d={data} />}
-        {tab === "settle" && <SettleTab d={data} />}
+        {tab === "settle" && <ResultsTab d={data} />}
         {tab === "players" && <PlayersTab d={data} />}
         {tab === "done" && <FinishedTab d={data} onSettle={() => { setSp({ tab: "settle" }, { replace: true }); window.scrollTo(0, 0); }} />}
       </main>

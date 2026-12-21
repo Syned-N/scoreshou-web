@@ -4,7 +4,7 @@ const shapes = {
   players: <><circle cx="12" cy="7" r="3.5" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0ZM6 6a3 3 0 0 0 0 6m12-6a3 3 0 0 1 0 6M5 14q-4 0-4 5h2m16-5q4 0 4 5h-2" /></>,
   games: <path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 2v6m-5 1h10" />,
   score: <path d="M5 22V4c5-5 9 5 16 0v10c-7 5-11-5-16 0" />,
-  settle: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v13c0 4 16 4 16 0V5M4 9c0 4 16 4 16 0M4 14c0 4 16 4 16 0" /></>,
+  settle: <path d="M3 20h18M5 17v-6h4v6m1 0V4h4v13m1 0V8h4v9" />,
   plus: <path d="M12 3v18M3 12h18" />,
   next: <path d="m9 5 7 7-7 7" />,
   down: <path d="m5 9 7 7 7-7" />,
