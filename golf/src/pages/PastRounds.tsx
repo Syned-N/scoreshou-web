@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { Round } from "../lib/types";
-import { currencyOr, signedMoney } from "../engine/money";
 import { TopBar } from "../App";
 import BottomNav from "../lib/BottomNav";
 import { EmptyState, Scene } from "../lib/brand";
@@ -40,12 +39,9 @@ export default function PastRounds() {
                   <div key={r.id} className="list-item pastrow">
                     <Link to={`/r/${r.id}?tab=settle`} className="grow min0 pastlink">
                       <b className="ellipsis">{r.course_name}</b>
-                      <span className="small muted ellipsis">{day(r.played_on)} · {r.name} · {currencyOr(r.currency)}</span>
+                      <span className="small muted ellipsis">{day(r.played_on)} · {r.name}</span>
                     </Link>
                     <span className="stack-s pastright">
-                      {r.my_net != null
-                        ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{signedMoney(r.my_net, currencyOr(r.currency))}</span>
-                        : <span className="small muted">Organiser</span>}
                       <Link to={`/new?again=${r.id}`} className="small b" aria-label={`Play ${r.course_name} again`}>Play again</Link>
                     </span>
                   </div>

@@ -7,7 +7,6 @@ const isBuggy = (g: Pick<GameDb, "type" | "config">) => g.type === "skins" && ((
 export type GameKind = "match" | "skins" | "buggy" | "bonus" | "vegas" | "sixes" | "split" | "stableford" | "stroke" | "target" | "lunch";
 
 export function gameKind(g: Pick<GameDb, "type" | "config">): GameKind {
-  if (g.config.prize) return "lunch";
   if (isBuggy(g)) return "buggy";
   return g.type;
 }
@@ -31,18 +30,15 @@ const ICON: Record<GameKind, JSX.Element> = {
   lunch: <><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10" /><path d="M17 21V3c-2 1-3 4-3 7h3" /></>,
 };
 
-/** "Lunch · Net medal": a prize game names the prize and the game it's scored by. */
 export function tagLabel(g: Pick<GameDb, "type" | "config">): string {
   const k = gameKind(g);
-  if (k !== "lunch") return KIND_NAME[k];
-  const base = isBuggy(g) ? "buggy" : g.type;
-  return `${g.config.prize} · ${KIND_NAME[base]}`;
+  return KIND_NAME[k];
 }
 
 /** Colour-coded tag for a game type. size: full (icon + name), mini (smaller, for tight rows), icon (badge only). */
 export default function GameTag({ g, kind, size = "full", label }: { g?: Pick<GameDb, "type" | "config">; kind?: GameKind; size?: "full" | "mini" | "icon"; label?: string }) {
   const k = kind ?? gameKind(g!);
-  const text = label ?? (k === "lunch" && g?.config.prize ? g.config.prize : KIND_NAME[k]);
+  const text = label ?? KIND_NAME[k];
   return (
     <span className={`gtag g-${k} ${size === "full" ? "" : size}`} title={size === "icon" ? text : undefined}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[k]}</svg>

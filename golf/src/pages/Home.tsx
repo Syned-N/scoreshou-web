@@ -5,8 +5,6 @@ import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { GameDb, Round, RoundPlayer } from "../lib/types";
 import { playOrder, type Scores } from "../engine";
-import { settleView } from "../engine/settle";
-import { currencyOr, signedMoney } from "../engine/money";
 import { EmptyState, Keeper, Scene, Wordmark } from "../lib/brand";
 import BottomNav, { rememberLiveRound } from "../lib/BottomNav";
 import Icon from "../lib/Icon";
@@ -68,7 +66,7 @@ export default function Home() {
   useEffect(() => { if (rounds) rememberLiveRound(liveRound?.id ?? null); }, [rounds, liveRound?.id]);
   const past = rounds?.filter((r) => r !== liveRound);
   const [joining, setJoining] = useState(false);
-  const needsProfile = profile && ((!profile.paynow && !profile.pay_method) || profile.handicap == null);
+  const needsProfile = profile && profile.handicap == null;
 
   return (
     <>
@@ -101,7 +99,7 @@ export default function Home() {
         </form>}
 
         {needsProfile && (
-          <Link to="/profile" className="notice block">Add your handicap and how friends pay you, so rounds can set strokes and payouts for you.</Link>
+          <Link to="/profile" className="notice block">Add your handicap to set strokes for your rounds.</Link>
         )}
         {showInstall && (
           <div className="card stack">
@@ -139,9 +137,7 @@ export default function Home() {
                   <b className="ellipsis">{r.name}</b>
                   <span className="small muted ellipsis">{r.course_name} · {new Date(r.played_on + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
                 </div>
-                {r.status === "finished" && r.my_net != null
-                  ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{signedMoney(r.my_net, currencyOr(r.currency))}</span>
-                  : <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>}
+                  <span className={`pill ${r.status}`}>{r.status === "live" ? "Live" : "Finished"}</span>
               </Link>
             ))}
           </div>
@@ -170,12 +166,9 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
     const open = order.find((h) => group.some((p) => scores[p.id][h] == null));
     hole = open == null ? null : open + 1;
     if (me) {
-      const lite = d.players.map((p) => ({ id: p.id, name: p.name, handicap: Number(p.handicap) }));
-      const nameOf = (id: string) => lite.find((p) => p.id === id)?.name || "";
-      mine = settleView(d.games, lite, course, scores, nameOf, currencyOr(d.round.currency), false).balances[me.id] ?? 0;
+      mine = scores[me.id].reduce<number>((sum, score) => sum + (score ?? 0), 0);
     }
   }
-  const money = (v: number) => signedMoney(v, currencyOr(d?.round.currency ?? r.currency));
   return (
     <section className="live-round">
       <div className="row between">
@@ -187,7 +180,7 @@ function LiveCard({ r, uid }: { r: Round; uid: string }) {
         {d && <div className="hole-count">{hole ? "Hole" : "Holes"}<b>{hole ? `${hole} of 18` : "All in"}</b></div>}
       </div>
       <div className="resume">
-        {mine != null && <div>You so far<b className="num" data-sign={Math.sign(mine)}>{money(mine)}</b></div>}
+        {mine != null && <div>Your gross<b className="num">{mine}</b></div>}
         <Link to={`/r/${r.id}?tab=score`} className="btn primary">Continue scoring <Icon name="next" size={16} /></Link>
       </div>
     </section>

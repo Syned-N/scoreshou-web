@@ -10,7 +10,7 @@ type Props = {
 
 export default function SetupHeader({ title, flow, step, name }: Props) {
   const round = flow === "round";
-  const labels = round ? ["Course", "Players", "Games"] : ["Name", "Payment", "Done"];
+  const labels = round ? ["Course", "Players", "Games"] : ["Name", "Distance", "Done"];
   return (
     <div className="setup-header">
       <div className="setup-view">
