@@ -1230,3 +1230,14 @@ body:has(.heritage-form) .tabbar::before {
 .result-switch { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
 .result-switch button { min-height:48px; background:#f6f5ef; color:#10382b; }
 .result-switch button[aria-pressed=true] { background:#10382b; color:#f6f5ef; border:1px solid #b89a5e; }
+
+.live-summary { background:#10382b; color:#f6f5ef; padding:16px; border-radius:16px; }
+.live-summary > div { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin-top:8px; }
+.live-summary span { font:600 14px/20px var(--ui); overflow-wrap:anywhere; }
+.live-summary span strong { display:block; color:#f6f5ef; }
+.prows .prow2:has(.picks) { padding:8px 12px 12px; }
+.prows .picks { grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:4px; }
+.prows .picks button, .prows .clearhole { min-height:48px; }
+.prows .picks .alt { font-size:16px; }
+.prows .running { display:grid; font-size:12px; text-align:right; }
+.prows .running b { font-size:20px; }
