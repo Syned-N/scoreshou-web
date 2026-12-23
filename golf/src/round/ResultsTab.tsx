@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { gameFlows, gamePlayers, gross, matchSegments, playOrder, segmentText, skinsResult, vegasResult, type GameRow } from "../engine";
+import { api } from "../lib/api";
 import { Keeper } from "../lib/brand";
 import { carries, names, opponentRows, pointGame, signed } from "./points";
 import type { RoundData } from "./RoundPage";
@@ -36,6 +37,21 @@ function GameResult({ d, game }: { d: RoundData; game: GameRow }) {
 
 export default function ResultsTab({ d }: { d: RoundData }) {
   const [byGame, setByGame] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  async function finish() {
+    if (!d.isOwner || !d.live || d.saving || finishing) return;
+    if (!window.confirm("Finish this round for everyone? Check all scores first.")) return;
+    setFinishing(true);
+    try {
+      await api("POST", `/rounds/${d.round!.id}/finalize`, {});
+      d.toast("Round finished");
+    } catch {
+      d.toast("Could not finish the round. Check the scores and try again.");
+    } finally {
+      await d.reload();
+      setFinishing(false);
+    }
+  }
   const rows = opponentRows(d);
   const holes = playOrder(d.course!).map(i => {
     const score = d.meId ? gross(d.scores, d.meId, i) : null;
@@ -63,6 +79,7 @@ export default function ResultsTab({ d }: { d: RoundData }) {
     <section className="card">
       <h2>Round results</h2>
       {d.meId && <div><strong className="gross-total">{total}</strong> · Your gross</div>}
+      <div>Points: 1 per hole or unit won</div>
       <small>Player confirmation unavailable</small>
     </section>
     <div className="result-switch">
@@ -80,6 +97,11 @@ export default function ResultsTab({ d }: { d: RoundData }) {
       <Keeper mood="celebrating" size={88} /><h2>Shou Moments</h2>
       {moments.map(m => <div key={String(m)}>{m}</div>)}
     </section>}
+    {d.live && d.isOwner && (
+      <button className="ghost big" disabled={!!d.saving || finishing} onClick={finish}>
+        {finishing ? "Finishing…" : "Finish round"}
+      </button>
+    )}
     <button className="ghost big" onClick={share}>Share result</button>
     <Link className="btn primary big" to={`/new?again=${d.round!.id}`}>Rematch</Link>
   </div>;
