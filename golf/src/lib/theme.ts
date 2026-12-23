@@ -11,7 +11,7 @@ export function getTheme(): ThemeChoice {
 export function applyTheme(choice: ThemeChoice = getTheme()) {
   const night = choice === "night" || (choice === "auto" && dark());
   document.documentElement.dataset.theme = night ? "night" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#0E1A15" : "#F6F5EF");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#10382B" : "#F6F5EF");
 }
 
 export function setTheme(choice: ThemeChoice) {

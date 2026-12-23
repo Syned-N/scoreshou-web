@@ -61,7 +61,7 @@ export default function Join() {
             {pv.status !== "live" ? (
               <div className="card stack">
                 <b>This round is finished</b>
-                <p className="muted">{pv.open_slots.length ? "If you played, pick your name above so you can mark transfers paid or received. New players can't join a finished round." : "Everyone in it is already signed in. New players can't join a finished round."}</p>
+                <p className="muted">{pv.open_slots.length ? "If you played, pick your name above to see your results. New players can't join a finished round." : "Everyone in it is already signed in. New players can't join a finished round."}</p>
               </div>
             ) : (
             <div className="card stack">
