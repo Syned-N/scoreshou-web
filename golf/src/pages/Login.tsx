@@ -1,3 +1,4 @@
+import Icon from "../lib/Icon";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
@@ -45,22 +46,23 @@ export default function Login() {
       <div className="login-hero">
         <h1 className="sr">GolfShou</h1>
         <Wordmark size="lg" tagline />
-        <Keeper mood="cheeky" size={168} className="hero-keeper" />
+        <Keeper mood="cheeky" size={332} className="hero-keeper" />
       </div>
       <div className="page narrow">
         {notice && <div className="notice">{notice}</div>}
-        <form className="card stack" onSubmit={go}>
+        <form className="welcome-form stack" onSubmit={go}>
           {(joining || homeScreen) && <b>{joining ? "Joining a round?" : "New to GolfShou?"}</b>}
-          <label className="lbl" htmlFor="wname">Your name, as your group knows you</label>
-          <input id="wname" autoFocus={!homeScreen} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="e.g. Denys" />
+          <label className="name-entry" htmlFor="wname">
+            <Icon name="person" />
+            <input id="wname" aria-label="Your name, as your group knows you" value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="Enter your name" />
+          </label>
           <button className="primary" disabled={busy || !name.trim()}>{busy ? "One moment…" : joining ? "Continue to the round" : "Continue"}</button>
-          <p className="small muted">No email or password. This phone remembers you. To use another phone later, open Profile and copy your phone link.</p>
           {err && <p className="err">{err}</p>}
         </form>
         {homeScreen && (
           <form className="card stack" onSubmit={useLink}>
             <b>Already using GolfShou in Safari?</b>
-            <p className="small muted">In Safari, open GolfShou → your name (top right) → Copy my phone link. Then paste it here to carry on as you.</p>
+            <p className="small muted">In Safari, open GolfShou → your name (top left) → Copy my phone link. Then paste it here to carry on as you.</p>
             <label className="lbl" htmlFor="plink">Phone link</label>
             <input id="plink" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://golfshou.com/device#…" autoComplete="off" autoCapitalize="off" />
             <button className="primary" disabled={busy || !link.trim()}>Sign in as me</button>
@@ -73,7 +75,7 @@ export default function Login() {
           <SocialButtons mode="signin" onError={setSocialErr} onDone={(r) => { setHasSocial(true); if (r.token) adopt(r.token, r.profile as Profile); }} onShown={setHasSocial} />
           {socialErr && <p className="err">{socialErr}</p>}
         </div>
-        <p className="small muted fine">GolfShou keeps score and works out settlements. It never holds or moves money. Players pay each other directly.</p>
+        <p className="small muted fine">GolfShou tracks scores and game points. Check your results with your group.</p>
       </div>
     </div>
   );
