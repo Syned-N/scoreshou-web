@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Avatar from "./Avatar";
 import { api } from "./api";
-import { PAY_METHODS, isPayMethod, type PayMethod } from "../engine/money";
-import { payError } from "./PayFields";
+import { type PayMethod } from "../engine/money";
 
 /** One player being added: kept as typed so half-finished numbers don't jump. user_id is set only for a known account. */
 export interface GuestRow { key: number; name: string; hcp: string; flight: string; user_id?: string | null; pay?: PayMethod | ""; payDetail?: string }
@@ -38,12 +37,10 @@ export function toGuests(rows: GuestRow[]): Guest[] {
     flight: flightError(r.flight) || !r.flight.trim() ? 1 : Number(r.flight),
     ...(r.user_id ? { user_id: r.user_id } : {}),
     // A guest's method, chosen when they're added. Accounts bring their own.
-    ...(!r.user_id && isPayMethod(r.pay) ? { pay_method: r.pay, pay_detail: r.pay === "cash" ? null : (r.payDetail || "").trim() || null } : {}),
   }));
 }
 export const guestsInvalid = (rows: GuestRow[], taken: string[] = []) =>
-  rows.some((r) => r.name.trim() && (hcpError(r.hcp) || flightError(r.flight) || dupError(rows, r, taken) || payErr(r)));
-const payErr = (r: GuestRow) => (r.user_id || !isPayMethod(r.pay) ? "" : payError({ method: r.pay, detail: r.payDetail || "" }));
+  rows.some((r) => r.name.trim() && (hcpError(r.hcp) || flightError(r.flight) || dupError(rows, r, taken)));
 
 /** A pasted list ("Wei, 18, 1" per line) becomes one card per line. */
 function fromPaste(text: string): GuestRow[] {
@@ -57,8 +54,8 @@ function fromPaste(text: string): GuestRow[] {
  * Player cards for adding people to a round.
  * taken: names already in the round (the organiser included); takenIds: accounts already in it.
  */
-export default function GuestFields({ rows, onChange, first = 2, taken = [], takenIds = [], currency = "SGD" }:
-  { rows: GuestRow[]; onChange: (r: GuestRow[]) => void; first?: number; taken?: string[]; takenIds?: string[]; currency?: string }) {
+export default function GuestFields({ rows, onChange, first = 2, taken = [], takenIds = [] }:
+  { rows: GuestRow[]; onChange: (r: GuestRow[]) => void; first?: number; taken?: string[]; takenIds?: string[] }) {
   const nameRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const [recent, setRecent] = useState<Recent | null>(null);
   useEffect(() => { api<Recent>("GET", "/recent-players").then(setRecent).catch(() => setRecent(null)); }, []);
@@ -140,26 +137,9 @@ export default function GuestFields({ rows, onChange, first = 2, taken = [], tak
                   onChange={(e) => set(r.key, { flight: e.target.value.replace(/\D/g, "").slice(0, 2) })} /></label>
               {!empty && <span className={`status ${r.user_id ? "acct" : ""}`}>{r.user_id ? "✓ Account" : "Guest"}</span>}
             </div>
-            {!empty && !r.user_id && (
-              <div className="pc-row pc-pay">
-                <label className="pc-num"><span>Paid by</span>
-                  <select id={`${id}p`} aria-label={`How ${r.name || `player ${n}`} is paid`} value={r.pay || ""} onChange={(e) => set(r.key, { pay: e.target.value as PayMethod | "", payDetail: "" })}>
-                    <option value="">Not set</option>
-                    {PAY_METHODS.filter((m) => m.id !== "paynow" || currency === "SGD" || r.pay === "paynow").map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </select></label>
-                {r.pay && r.pay !== "cash" && (
-                  <input id={`${id}pd`} className="grow" aria-label={`${r.name}'s ${r.pay === "paynow" ? "PayNow number" : r.pay === "bank" ? "bank details" : "payment link"}`}
-                    value={r.payDetail || ""} maxLength={r.pay === "paynow" ? 20 : 120} aria-invalid={!!payErr(r)}
-                    inputMode={r.pay === "paynow" ? "tel" : r.pay === "link" ? "url" : "text"}
-                    placeholder={r.pay === "paynow" ? "9123 4567" : r.pay === "link" ? "https://" : "Bank and account"}
-                    onChange={(e) => set(r.key, { payDetail: e.target.value })} />
-                )}
-              </div>
-            )}
             {de && <span className="g-err" id={`${id}de`}>{de}</span>}
             {he && <span className="g-err" id={`${id}he`}>{he}</span>}
             {fe && <span className="g-err" id={`${id}fe`}>{fe}</span>}
-            {payErr(r) && <span className="g-err">{payErr(r)}</span>}
           </div>
         );
       })}

@@ -3,14 +3,13 @@ import { Link } from "react-router-dom";
 import { api, errMsg } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { Round } from "../lib/types";
-import { currencyOr, signedMoney } from "../engine/money";
 import { TopBar } from "../App";
 import BottomNav from "../lib/BottomNav";
 import { EmptyState, Scene } from "../lib/brand";
 
 const day = (d: string) => new Date(d + "T00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** Every finished round: course, date, currency and your result, each with Play again. */
+/** Every finished round: course, date, each with Play again. */
 export default function PastRounds() {
   const { toast } = useSession();
   const [rounds, setRounds] = useState<Round[] | null>(null);
@@ -25,7 +24,7 @@ export default function PastRounds() {
         {past == null ? <EmptyState mood="focused" title="Loading your rounds…" />
           : past.length === 0 ? (
             <EmptyState title="No finished rounds yet" action={<Link to="/new" className="btn primary">New round</Link>}>
-              Rounds show here once the organiser finishes them on Settle-up.
+              Rounds show here once the organiser finishes them.
             </EmptyState>
           ) : (
             <>
@@ -38,14 +37,11 @@ export default function PastRounds() {
               <div className="list">
                 {past.map((r) => (
                   <div key={r.id} className="list-item pastrow">
-                    <Link to={`/r/${r.id}?tab=settle`} className="grow min0 pastlink">
+                    <Link to={`/r/${r.id}?tab=results`} className="grow min0 pastlink">
                       <b className="ellipsis">{r.course_name}</b>
-                      <span className="small muted ellipsis">{day(r.played_on)} · {r.name} · {currencyOr(r.currency)}</span>
+                      <span className="small muted ellipsis">{day(r.played_on)} · {r.name}</span>
                     </Link>
                     <span className="stack-s pastright">
-                      {r.my_net != null
-                        ? <span className={`num pastnet ${r.my_net > 0 ? "pos" : r.my_net < 0 ? "neg" : "muted"}`}>{signedMoney(r.my_net, currencyOr(r.currency))}</span>
-                        : <span className="small muted">Organiser</span>}
                       <Link to={`/new?again=${r.id}`} className="small b" aria-label={`Play ${r.course_name} again`}>Play again</Link>
                     </span>
                   </div>

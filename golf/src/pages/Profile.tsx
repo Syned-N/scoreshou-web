@@ -3,13 +3,9 @@ import { getTheme, setTheme, type ThemeChoice } from "../lib/theme";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { api, errMsg, getToken } from "../lib/api";
-import { CURRENCIES, currencyForLocale, signedMoney } from "../engine/money";
-import PayFields, { payBody, payError, payFromProfile, type PayValue } from "../lib/PayFields";
 import BottomNav from "../lib/BottomNav";
-import { getUnit, saveUnit } from "../lib/units";
-import { Keeper } from "../lib/brand";
-import Avatar from "../lib/Avatar";
-import type { LengthUnit } from "../engine/money";
+import DistanceUnit from "../lib/DistanceUnit";
+import SetupHeader from "../lib/SetupHeader";
 import { TopBar } from "../App";
 import { SocialButtons, authConfig, type AuthConfig, type Provider } from "../lib/social";
 
@@ -20,8 +16,6 @@ export default function Profile() {
   const { profile, refreshProfile, toast, signOut } = useSession();
   const [name, setName] = useState("");
   const [hcp, setHcp] = useState("");
-  const [pay, setPay] = useState<PayValue>({ method: null, detail: "" });
-  const [cur, setCur] = useState("SGD");
   const [busy, setBusy] = useState(false);
   const [armed, setArmed] = useState(false);
   const nav = useNavigate();
@@ -32,11 +26,8 @@ export default function Profile() {
     if (!profile) return;
     setName(profile.display_name || "");
     setHcp(profile.handicap == null ? "" : String(profile.handicap));
-    setPay(payFromProfile(profile));
-    setCur(profile.home_currency || currencyForLocale(navigator.language));
   }, [profile]);
 
-  const pnOk = !payError(pay);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -46,7 +37,6 @@ export default function Profile() {
       await api("PATCH", "/me", {
         display_name: name.trim().slice(0, 40),
         handicap: hcp.trim() === "" ? null : Number(hcp),
-        ...payBody(pay), home_currency: cur,
       });
       await refreshProfile();
       toast("Saved");
@@ -67,43 +57,23 @@ export default function Profile() {
     <>
       <TopBar title="Profile" back="/" />
       <BottomNav active={null} />
-      <div className="page narrow">
-        <div className="profhead">
-          <Avatar name={profile?.display_name || "?"} size="lg" />
-          <div className="grow min0"><b className="ellipsis big">{profile?.display_name}</b><span className="small muted">Profile and settings</span></div>
-          <Keeper mood="content" size={56} />
-        </div>
+      <div className="page narrow heritage-form">
+        <SetupHeader flow="profile" title={name || "Your profile"} name={name} />
+        <form className="card stack" onSubmit={save}>
+          <label className="lbl" htmlFor="pname">Display name</label>
+          <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
+          <label className="lbl" htmlFor="phcp">Handicap index</label>
+          <input id="phcp" type="number" step="0.1" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
+          <DistanceUnit />
+          <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+        </form>
+
         {stats && stats.rounds > 0 && (
           <div className="card">
             <h2>Your record</h2>
             <div className="linerow"><span>Finished rounds</span><span className="v">{stats.rounds}</span></div>
-            {stats.money.map((m) => (
-              <div className="linerow" key={m.currency}><span>Overall in {m.currency}{stats.money.length > 1 ? ` · ${m.rounds} round${m.rounds === 1 ? "" : "s"}` : ""}</span>
-                <span className={`v num ${m.net > 0 ? "pos" : m.net < 0 ? "neg" : ""}`}>{signedMoney(m.net, m.currency)}</span></div>
-            ))}
-            <div className="linerow"><span>Days up / down</span><span className="v">{stats.won} / {stats.lost}</span></div>
-            {stats.money.filter((m) => m.best > 0).map((m) => <div className="linerow" key={"b" + m.currency}><span>Best day{stats.money.length > 1 ? ` in ${m.currency}` : ""}</span><span className="v num pos">{signedMoney(m.best, m.currency)}</span></div>)}
-            {stats.prizes.map((p) => (
-              <div className="linerow" key={p.prize}><span><span className="pill prize">{p.prize}</span></span><span className="small b">won {p.won} · bought {p.bought}</span></div>
-            ))}
-            <p className="small muted top-s">Counts rounds the organiser has finished. Each currency is totalled on its own. Lunch and other non-money games are kept separate from the money.</p>
           </div>
         )}
-        <form className="card stack" onSubmit={save}>
-          <label className="lbl" htmlFor="pname">Name your group knows you by</label>
-          <input id="pname" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
-          <label className="lbl" htmlFor="phcp">Handicap index</label>
-          <input id="phcp" type="number" step="0.1" inputMode="decimal" value={hcp} onChange={(e) => setHcp(e.target.value)} placeholder="e.g. 14.2" />
-          <PayFields value={pay} onChange={setPay} idp="ppay" currency={cur} />
-          <p className="small muted">Only players in your rounds see it, so they can pay you. It's added to live rounds where you haven't set one.</p>
-          <label className="lbl" htmlFor="pcur">Home currency</label>
-          <select id="pcur" value={cur} onChange={(e) => setCur(e.target.value)}>
-            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-          </select>
-          <button className="primary" disabled={busy || !pnOk}>{busy ? "Saving…" : "Save"}</button>
-        </form>
-
-        <UnitCard />
         <SignInCard />
         <ThemeCard />
 
@@ -175,17 +145,3 @@ function ThemeCard() {
 }
 
 /** Course lengths in metres or yards. Saved on this phone. */
-function UnitCard() {
-  const [u, setU] = useState<LengthUnit>(getUnit);
-  const pick = (v: LengthUnit) => { saveUnit(v); setU(v); };
-  return (
-    <div className="card stack">
-      <b>Course lengths</b>
-      <div className="seg" role="group" aria-label="Course lengths in">
-        <button aria-pressed={u === "m"} onClick={() => pick("m")}>Metres</button>
-        <button aria-pressed={u === "yd"} onClick={() => pick("yd")}>Yards</button>
-      </div>
-      <p className="small muted">Used on New round. Saved on this phone only.</p>
-    </div>
-  );
-}

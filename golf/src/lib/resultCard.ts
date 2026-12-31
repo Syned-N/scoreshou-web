@@ -9,38 +9,16 @@ export interface CardData {
 }
 
 const W = 1080, H = 1350, PAD = 84;
-const C = { bg: "#0B2A20", card: "#10382B", edge: "#B89A5E", line: "#2A4A3D", ink: "#F6F5EF", dim: "#C9D2CB", go: "#8FD9B0", pos: "#8FD9B0", neg: "#FF9C94", mint: "#D9C79E", prizeBg: "#2A2440", prize: "#CFC4FF" };
+const C = {
+  bg: "#10382B", card: "#10382B", edge: "#B89A5E", line: "#B89A5E",
+  ink: "#F6F5EF", dim: "#F6F5EF", pos: "#9AD8B1", neg: "#FF9BA2",
+  mint: "#B89A5E", prizeBg: "#0E6B45", prize: "#F6F5EF",
+};
 const UI = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', NUM = UI;
 
 let CUR = "SGD";
+const resultColor = (v: number) => v > 0 ? C.pos : v < 0 ? C.neg : C.dim;
 const money = (v: number) => signedMoney(v, CUR);
-
-let keeper: Promise<HTMLImageElement | null> | null = null;
-/** The Keeper app icon, loaded once; null if it can't load (the old drawn mark is used then). */
-function keeperIcon() {
-  return (keeper ||= new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = "/icon-512.png"; }));
-}
-
-/** The mark at (x, y), size s: the Keeper icon with rounded corners. */
-async function mark(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  const im = await keeperIcon();
-  if (!im) { shou(ctx, x, y - 4, s / 64); return; }
-  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, s, s, s * 0.22); ctx.clip(); ctx.drawImage(im, x, y, s, s); ctx.restore();
-}
-
-function shou(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
-  const fill = (d: string, c: string) => { ctx.fillStyle = c; ctx.fill(new Path2D(d)); };
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.stroke(new Path2D("M52 4v64"));
-  fill("M52 5l11 5-11 5z", "#FF8A4C"); fill("M27 15l5-11 5 11z", "#FF8A4C");
-  fill("M14 26L9 10l12 7h22l12-7-5 16v9L32 46 14 35z", C.go);
-  fill("M17 28l11 4v4H17zM47 28l-11 4v4h11z", "#06140C");
-  fill("M17 49h30l5 19H12z", "#1E8F5C");
-  fill("M10 47l12-2-5 12zM54 47l-12-2 5 12z", C.go);
-  ctx.strokeStyle = C.go; ctx.lineJoin = "round"; ctx.stroke(new Path2D("M26 49l6 9 6-9"));
-  ctx.lineWidth = 6; ctx.stroke(new Path2D("M46 56l6-6"));
-  ctx.restore();
-}
 
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
@@ -61,16 +39,26 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
 
 export async function drawResultCard(d: CardData): Promise<Blob> {
   CUR = d.currency || "SGD";
-  try { await Promise.all([document.fonts.load(`700 40px Inter`), document.fonts.load(`600 40px Inter`)]); } catch { /* fall back to system fonts */ }
+  try { await Promise.all([document.fonts.load(`700 40px Inter`), document.fonts.load(`600 40px Inter`), document.fonts.load('italic 700 68px "Cormorant Garamond"')]); } catch { /* fall back to system fonts */ }
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d")!;
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = "alphabetic";
   const inner = W - PAD * 2;
 
-  // header
-  await mark(ctx, PAD, 70, 88);
-  ctx.fillStyle = C.ink; ctx.font = `700 52px ${UI}`; ctx.fillText("GolfShou", PAD + 104, 140);
+  // Financial summaries use the pin alone, never the Keeper.
+  ctx.font = 'italic 700 68px "Cormorant Garamond", Georgia, serif';
+  const pinX = PAD + ctx.measureText("GolfShou").width / 2;
+  ctx.strokeStyle = C.edge;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pinX, 56);
+  ctx.lineTo(pinX, 90);
+  ctx.stroke();
+  ctx.fillStyle = "#B89A5E";
+  ctx.fill(new Path2D(`M${pinX + 1} 56l20 7-20 7z`));
+  ctx.fillStyle = C.edge;
+  ctx.fillText("GolfShou", PAD, 146);
   ctx.fillStyle = C.dim; ctx.font = `500 34px ${UI}`; ctx.textAlign = "right"; ctx.fillText(d.date, W - PAD, 136); ctx.textAlign = "left";
 
   ctx.fillStyle = C.ink; ctx.font = `700 68px ${UI}`; ctx.fillText(fit(ctx, d.round, inner), PAD, 270);
@@ -79,13 +67,12 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
   // winner block
   let y = 372;
   const top = d.rows[0];
-  ctx.shadowColor = "#3DDC8C55"; ctx.shadowBlur = 60;
   ctx.fillStyle = C.card; ctx.beginPath(); ctx.roundRect(PAD, y, inner, 230, 40); ctx.fill();
-  ctx.shadowBlur = 0; ctx.strokeStyle = C.edge; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = C.edge; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = C.mint; ctx.font = `600 30px ${UI}`;
   ctx.fillText(top && top.net > 0 ? (d.final ? "TOP OF THE TABLE" : "LEADING SO FAR") : "ALL SQUARE", PAD + 40, y + 66);
   if (top) {
-    ctx.fillStyle = C.go; ctx.font = `700 132px ${NUM}`; ctx.textAlign = "right";
+    ctx.fillStyle = resultColor(top.net); ctx.font = `700 132px ${NUM}`; ctx.textAlign = "right";
     const amt = money(top.net);
     ctx.fillText(amt, W - PAD - 40, y + 186);
     const aw = ctx.measureText(amt).width; ctx.textAlign = "left";
@@ -99,7 +86,7 @@ export async function drawResultCard(d: CardData): Promise<Blob> {
     const ry = y + i * 84;
     ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PAD, ry); ctx.lineTo(W - PAD, ry); ctx.stroke();
     ctx.fillStyle = C.dim; ctx.font = `700 34px ${UI}`; ctx.fillText(String(i + 2), PAD, ry + 56);
-    ctx.fillStyle = r.net > 0 ? C.pos : r.net < 0 ? C.neg : C.dim; ctx.font = `700 60px ${NUM}`; ctx.textAlign = "right";
+    ctx.fillStyle = resultColor(r.net); ctx.font = `700 60px ${NUM}`; ctx.textAlign = "right";
     const a = money(r.net); ctx.fillText(a, W - PAD, ry + 62); const aw = ctx.measureText(a).width; ctx.textAlign = "left";
     ctx.fillStyle = C.ink; ctx.font = `600 44px ${UI}`; ctx.fillText(fit(ctx, r.name, inner - 90 - aw), PAD + 56, ry + 58);
   });
