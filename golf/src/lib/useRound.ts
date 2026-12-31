@@ -52,7 +52,7 @@ export function useRound(id: string, onError: (m: string) => void) {
         round: { ...d.round, par: d.round.par.map(Number), si: d.round.si.map(Number) },
         players: d.players.map((x) => ({ ...x, handicap: Number(x.handicap) })),
         games: d.games,
-        payments: d.payments.map((x) => ({ ...x, amount: Number(x.amount) })),
+        payments: (d.payments ?? []).map((x) => ({ ...x, amount: Number(x.amount) })),  // money-free server (D-031) sends none
         scores,
         loaded: true,
         error: null,
